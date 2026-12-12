@@ -156,7 +156,7 @@ button {
   grid-template-rows: repeat(var(--n), minmax(0, 1fr));
   overflow: hidden;
   border: 1.5px solid var(--text);
-  background-color: #ffffff;
+  background-color: transparent;
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
@@ -376,6 +376,7 @@ kbd {
 .ink-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 11px;
 }
 
@@ -420,11 +421,6 @@ kbd {
 
 .color-well input[type="color"]::-moz-color-swatch {
   border: 0;
-}
-
-.ink-note {
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .export {
