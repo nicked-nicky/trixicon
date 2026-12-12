@@ -27,9 +27,12 @@ const els = {
   invert: document.querySelector("#invert"),
   mirrorH: document.querySelector("#mirrorH"),
   mirrorV: document.querySelector("#mirrorV"),
+  rotateCCW: document.querySelector("#rotateCCW"),
+  rotateCW: document.querySelector("#rotateCW"),
   undo: document.querySelector("#undo"),
   redo: document.querySelector("#redo"),
   ink: document.querySelector("#ink"),
+  inkWell: document.querySelector(".color-well"),
   inkValue: document.querySelector("#inkValue"),
   exportButton: document.querySelector("#export"),
   exportLabel: document.querySelector("#exportLabel"),
@@ -313,6 +316,8 @@ function bindEvents() {
 
   els.mirrorH.addEventListener("click", () => mirrorMatrix("horizontal"));
   els.mirrorV.addEventListener("click", () => mirrorMatrix("vertical"));
+  els.rotateCCW.addEventListener("click", () => rotateMatrix(-1));
+  els.rotateCW.addEventListener("click", () => rotateMatrix(1));
 
   els.undo.addEventListener("click", undo);
   els.redo.addEventListener("click", redo);
@@ -352,6 +357,34 @@ function mirrorMatrix(axis) {
       const nextRow = axis === "vertical" ? size - 1 - row : row;
       const nextCol = axis === "horizontal" ? size - 1 - col : col;
       next[nextRow * size + nextCol] = source[row * size + col];
+    }
+  }
+
+  state.cells = next;
+  repaintAllCells();
+  clearAnchor();
+  clearPreview();
+  updateReadout();
+}
+
+function rotateMatrix(direction) {
+  if (state.filled === 0) return;
+
+  recordHistory();
+
+  const size = state.size;
+  const source = state.cells;
+  const next = new Uint8Array(source.length);
+
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      const value = source[row * size + col];
+
+      if (direction > 0) {
+        next[col * size + (size - 1 - row)] = value;
+      } else {
+        next[(size - 1 - col) * size + row] = value;
+      }
     }
   }
 
@@ -880,8 +913,24 @@ function setRovingTabStop(index) {
 function setInk(value) {
   state.ink = value;
   els.grid.style.setProperty("--pixel", value);
+  els.inkWell.style.setProperty("--pixel", value);
+  els.inkWell.style.setProperty("--ink-contrast", getInkContrast(value));
   els.ink.value = value;
   els.inkValue.textContent = value.toUpperCase();
+}
+
+function getInkContrast(value) {
+  const hex = value.replace("#", "");
+  const channels = [0, 2, 4].map((offset) => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.03928
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance =
+    0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+
+  return luminance > 0.179 ? "#171814" : "#ffffff";
 }
 
 function getCurrentTheme() {
@@ -938,6 +987,8 @@ function updateReadout() {
   els.fillAll.disabled = state.filled === total;
   els.mirrorH.disabled = state.filled === 0;
   els.mirrorV.disabled = state.filled === 0;
+  els.rotateCCW.disabled = state.filled === 0;
+  els.rotateCW.disabled = state.filled === 0;
   els.exportButton.disabled = state.filled === 0;
   els.exportLabel.textContent = `Export ${state.format.toUpperCase()}`;
   updateHistoryButtons();
