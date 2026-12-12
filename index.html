@@ -101,17 +101,37 @@
       <aside class="panel" aria-label="Icon controls">
         <section class="group">
           <label class="label" for="matrixSize">Side size</label>
-          <input
-            class="size-input"
-            id="matrixSize"
-            type="number"
-            min="1"
-            max="128"
-            step="1"
-            value="16"
-            inputmode="numeric"
-            title="Side size from 1 to 128"
-          />
+          <div class="size-row">
+            <button
+              class="size-step"
+              id="sizeDown"
+              type="button"
+              aria-label="Decrease side size"
+              title="Decrease side size"
+            >
+              −
+            </button>
+            <input
+              class="size-input"
+              id="matrixSize"
+              type="number"
+              min="1"
+              max="128"
+              step="1"
+              value="16"
+              inputmode="numeric"
+              title="Side size from 1 to 128"
+            />
+            <button
+              class="size-step"
+              id="sizeUp"
+              type="button"
+              aria-label="Increase side size"
+              title="Increase side size"
+            >
+              +
+            </button>
+          </div>
         </section>
 
         <section class="group">

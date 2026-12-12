@@ -355,6 +355,43 @@ kbd {
   border-color: var(--accent);
 }
 
+.size-row {
+  display: flex;
+  gap: 6px;
+}
+
+.size-row .size-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.size-step {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.size-step:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.size-step:active:not(:disabled) {
+  background: rgba(255, 90, 54, 0.08);
+}
+
+.size-step:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
 .history {
   display: flex;
   gap: 4px;

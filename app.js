@@ -8,10 +8,13 @@ const DARK_INK = "#f1eee4";
 const THEME_KEY = "trixicon-theme";
 const PNG_MAX = 1024;
 const HISTORY_LIMIT = 10;
+const WHEEL_STEP = 50;
 
 const els = {
   grid: document.querySelector("#grid"),
   matrixSize: document.querySelector("#matrixSize"),
+  sizeDown: document.querySelector("#sizeDown"),
+  sizeUp: document.querySelector("#sizeUp"),
   sizeLabel: document.querySelector("#sizeLabel"),
   fillCount: document.querySelector("#fillCount"),
   fillAll: document.querySelector("#fillAll"),
@@ -54,6 +57,7 @@ let drawValue = 1;
 let lastPaintedIndex = -1;
 let inkIsDefault = true;
 let toastTimer = 0;
+let sizeWheelDelta = 0;
 
 init();
 
@@ -83,6 +87,35 @@ function bindEvents() {
 
     els.matrixSize.value = String(nextSize);
     resizeMatrix(nextSize);
+  });
+
+  els.sizeDown.addEventListener("click", () => stepSize(-1));
+  els.sizeUp.addEventListener("click", () => stepSize(1));
+
+  els.matrixSize.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+
+      const delta =
+        event.deltaMode === 1
+          ? event.deltaY * 16
+          : event.deltaMode === 2
+            ? event.deltaY * 100
+            : event.deltaY;
+
+      sizeWheelDelta += delta;
+      if (Math.abs(sizeWheelDelta) < WHEEL_STEP) return;
+
+      const direction = sizeWheelDelta < 0 ? 1 : -1;
+      sizeWheelDelta = 0;
+      stepSize(direction);
+    },
+    { passive: false },
+  );
+
+  els.matrixSize.addEventListener("pointerleave", () => {
+    sizeWheelDelta = 0;
   });
 
   els.grid.addEventListener("click", (event) => {
@@ -310,6 +343,14 @@ function buildGrid() {
   tabStopEl = cellEls[0] ?? null;
   anchorEl = null;
   updateReadout();
+}
+
+function stepSize(delta) {
+  const nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, state.size + delta));
+  if (nextSize === state.size) return;
+
+  els.matrixSize.value = String(nextSize);
+  resizeMatrix(nextSize);
 }
 
 function resizeMatrix(nextSize) {
@@ -615,6 +656,8 @@ function updateReadout() {
   const total = state.cells.length;
 
   els.sizeLabel.textContent = `${state.size} × ${state.size}`;
+  els.sizeDown.disabled = state.size <= MIN_SIZE;
+  els.sizeUp.disabled = state.size >= MAX_SIZE;
   els.fillCount.textContent = `${state.filled} / ${total} filled`;
   els.clearAll.disabled = state.filled === 0;
   els.fillAll.disabled = state.filled === total;
