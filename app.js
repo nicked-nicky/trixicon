@@ -17,6 +17,8 @@ const els = {
   fillAll: document.querySelector("#fillAll"),
   clearAll: document.querySelector("#clearAll"),
   invert: document.querySelector("#invert"),
+  mirrorH: document.querySelector("#mirrorH"),
+  mirrorV: document.querySelector("#mirrorV"),
   undo: document.querySelector("#undo"),
   redo: document.querySelector("#redo"),
   ink: document.querySelector("#ink"),
@@ -209,6 +211,9 @@ function bindEvents() {
     updateReadout();
   });
 
+  els.mirrorH.addEventListener("click", () => mirrorMatrix("horizontal"));
+  els.mirrorV.addEventListener("click", () => mirrorMatrix("vertical"));
+
   els.undo.addEventListener("click", undo);
   els.redo.addEventListener("click", redo);
 
@@ -231,6 +236,30 @@ function bindEvents() {
   }
 
   els.exportButton.addEventListener("click", exportIcon);
+}
+
+function mirrorMatrix(axis) {
+  if (state.filled === 0) return;
+
+  recordHistory();
+
+  const size = state.size;
+  const source = state.cells;
+  const next = new Uint8Array(source.length);
+
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      const nextRow = axis === "vertical" ? size - 1 - row : row;
+      const nextCol = axis === "horizontal" ? size - 1 - col : col;
+      next[nextRow * size + nextCol] = source[row * size + col];
+    }
+  }
+
+  state.cells = next;
+  repaintAllCells();
+  clearAnchor();
+  clearPreview();
+  updateReadout();
 }
 
 function buildGrid() {
@@ -589,6 +618,8 @@ function updateReadout() {
   els.fillCount.textContent = `${state.filled} / ${total} filled`;
   els.clearAll.disabled = state.filled === 0;
   els.fillAll.disabled = state.filled === total;
+  els.mirrorH.disabled = state.filled === 0;
+  els.mirrorV.disabled = state.filled === 0;
   els.exportButton.disabled = state.filled === 0;
   els.exportLabel.textContent = `Export ${state.format.toUpperCase()}`;
   updateHistoryButtons();
