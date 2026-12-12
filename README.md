@@ -9,6 +9,7 @@ A tiny, dependency-free icon editor. Draw on a square matrix, draw fast lines wi
 - Drag across cells to paint or erase a continuous stroke.
 - Click one cell, then Shift-click another to draw a straight or diagonal line.
 - Fill all, clear all, and invert actions.
+- Undo and redo with 10 steps of history, plus Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z shortcuts.
 - Single ink color with a live color picker.
 - SVG export merges adjacent cells into one simplified path with joined outlines.
 - PNG export produces a crisp, transparent image up to 1024 × 1024 px.

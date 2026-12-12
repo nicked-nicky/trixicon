@@ -4,6 +4,7 @@ const SIZES = [8, 12, 16, 24, 32, 48, 64];
 const DEFAULT_SIZE = 16;
 const DEFAULT_INK = "#171814";
 const PNG_MAX = 1024;
+const HISTORY_LIMIT = 10;
 
 const els = {
   grid: document.querySelector("#grid"),
@@ -13,6 +14,8 @@ const els = {
   fillAll: document.querySelector("#fillAll"),
   clearAll: document.querySelector("#clearAll"),
   invert: document.querySelector("#invert"),
+  undo: document.querySelector("#undo"),
+  redo: document.querySelector("#redo"),
   ink: document.querySelector("#ink"),
   inkValue: document.querySelector("#inkValue"),
   exportButton: document.querySelector("#export"),
@@ -29,6 +32,9 @@ const state = {
   ink: DEFAULT_INK,
   format: "svg",
 };
+
+const undoStack = [];
+const redoStack = [];
 
 let cellEls = [];
 let tabStopEl = null;
@@ -124,6 +130,23 @@ function bindEvents() {
   window.addEventListener("pointercancel", endDrag);
 
   window.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      const key = event.key.toLowerCase();
+
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+
+      if (key === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+    }
+
     if (event.key === "Shift" && !isDrawing && hoveredIndex >= 0 && anchor) {
       showPreview(hoveredIndex);
     }
@@ -145,6 +168,7 @@ function bindEvents() {
   });
 
   els.fillAll.addEventListener("click", () => {
+    recordHistory();
     state.cells.fill(1);
     state.filled = state.cells.length;
     repaintAllCells();
@@ -154,6 +178,7 @@ function bindEvents() {
   });
 
   els.clearAll.addEventListener("click", () => {
+    recordHistory();
     state.cells.fill(0);
     state.filled = 0;
     repaintAllCells();
@@ -163,6 +188,7 @@ function bindEvents() {
   });
 
   els.invert.addEventListener("click", () => {
+    recordHistory();
     for (let i = 0; i < state.cells.length; i += 1) {
       state.cells[i] = state.cells[i] ? 0 : 1;
     }
@@ -172,6 +198,9 @@ function bindEvents() {
     clearPreview();
     updateReadout();
   });
+
+  els.undo.addEventListener("click", undo);
+  els.redo.addEventListener("click", redo);
 
   els.ink.addEventListener("input", (event) => {
     setInk(event.target.value);
@@ -240,6 +269,8 @@ function buildGrid() {
 function resizeMatrix(nextSize) {
   if (nextSize === state.size) return;
 
+  recordHistory();
+
   const oldSize = state.size;
   const oldCells = state.cells;
   const nextCells = new Uint8Array(nextSize * nextSize);
@@ -296,6 +327,8 @@ function onGridPointerDown(event) {
     return;
   }
 
+  recordHistory();
+
   const value = state.cells[index] ? 0 : 1;
   paintCell(index, value);
   setAnchor(row, col, value);
@@ -340,10 +373,75 @@ function endDrag() {
   updateReadout();
 }
 
+function snapshotState() {
+  return {
+    size: state.size,
+    cells: new Uint8Array(state.cells),
+  };
+}
+
+function recordHistory() {
+  undoStack.push(snapshotState());
+
+  if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+  redoStack.length = 0;
+  updateHistoryButtons();
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+
+  endDrag();
+  redoStack.push(snapshotState());
+  if (redoStack.length > HISTORY_LIMIT) redoStack.shift();
+
+  restoreSnapshot(undoStack.pop());
+}
+
+function redo() {
+  if (redoStack.length === 0) return;
+
+  endDrag();
+  undoStack.push(snapshotState());
+  if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+
+  restoreSnapshot(redoStack.pop());
+}
+
+function restoreSnapshot(snapshot) {
+  clearAnchor();
+  clearPreview();
+  hoveredIndex = -1;
+  lastPaintedIndex = -1;
+
+  const sizeChanged = snapshot.size !== state.size;
+  state.size = snapshot.size;
+  state.cells = new Uint8Array(snapshot.cells);
+  state.filled = 0;
+
+  for (const value of state.cells) {
+    state.filled += value;
+  }
+
+  if (sizeChanged) {
+    els.matrixSize.value = String(state.size);
+    buildGrid();
+  } else {
+    repaintAllCells();
+    updateReadout();
+  }
+}
+
+function updateHistoryButtons() {
+  els.undo.disabled = undoStack.length === 0;
+  els.redo.disabled = redoStack.length === 0;
+}
+
 function activateCell(index, useShift) {
   const row = Math.floor(index / state.size);
   const col = index % state.size;
 
+  recordHistory();
   setRovingTabStop(index);
 
   if (useShift && anchor) {
@@ -446,6 +544,7 @@ function updateReadout() {
   els.fillAll.disabled = state.filled === total;
   els.exportButton.disabled = state.filled === 0;
   els.exportLabel.textContent = `Export ${state.format.toUpperCase()}`;
+  updateHistoryButtons();
 
   if (state.format === "svg") {
     els.exportNote.textContent = "Adjacent cells are merged into one clean vector path.";
