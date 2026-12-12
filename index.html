@@ -93,7 +93,7 @@
           aria-label="Icon matrix. Use arrow keys to move, Space to toggle a cell. Drag to draw."
         ></div>
 
-        <p class="hint">
+        <p class="hint" id="hint">
           Click to toggle, drag to draw, <kbd>Shift</kbd> + click for a line.
         </p>
       </section>
@@ -136,30 +136,65 @@
 
         <section class="group">
           <div class="group-head">
-            <span class="label">Actions</span>
-            <div class="history">
-              <button
-                class="history-button"
-                id="undo"
-                type="button"
-                title="Undo (Ctrl/Cmd+Z)"
-                aria-label="Undo"
-                disabled
-              >
-                Undo
-              </button>
-              <button
-                class="history-button"
-                id="redo"
-                type="button"
-                title="Redo (Ctrl/Cmd+Shift+Z)"
-                aria-label="Redo"
-                disabled
-              >
-                Redo
-              </button>
-            </div>
+            <span class="label" id="shapeLabel">Shapes</span>
+            <span class="meta">Dbl-click to fill</span>
           </div>
+          <div class="shape-actions" role="group" aria-labelledby="shapeLabel">
+            <button
+              class="button shape-option"
+              type="button"
+              data-shape="rectangle"
+              aria-pressed="false"
+              title="Draw a rectangle. Hold Shift for a square. Double-click to fill."
+            >
+              Rectangle
+            </button>
+            <button
+              class="button shape-option"
+              type="button"
+              data-shape="circle"
+              aria-pressed="false"
+              title="Draw a circle. Double-click to fill."
+            >
+              Circle
+            </button>
+          </div>
+          <label class="label" for="thickness">Thickness</label>
+          <div class="size-row">
+            <button
+              class="size-step"
+              id="thicknessDown"
+              type="button"
+              aria-label="Decrease outline thickness"
+              title="Decrease outline thickness"
+            >
+              −
+            </button>
+            <input
+              class="size-input"
+              id="thickness"
+              type="number"
+              min="1"
+              max="128"
+              step="1"
+              value="1"
+              inputmode="numeric"
+              title="Outline thickness in cells"
+            />
+            <button
+              class="size-step"
+              id="thicknessUp"
+              type="button"
+              aria-label="Increase outline thickness"
+              title="Increase outline thickness"
+            >
+              +
+            </button>
+          </div>
+        </section>
+
+        <section class="group">
+          <span class="label">Actions</span>
           <div class="actions">
             <button class="button" id="fillAll" type="button">Fill all</button>
             <button class="button" id="clearAll" type="button">Clear all</button>
@@ -181,6 +216,26 @@
               aria-label="Mirror vertically"
             >
               Mirror V
+            </button>
+            <button
+              class="button button-wide"
+              id="undo"
+              type="button"
+              title="Undo (Ctrl/Cmd+Z)"
+              aria-label="Undo"
+              disabled
+            >
+              Undo
+            </button>
+            <button
+              class="button button-wide"
+              id="redo"
+              type="button"
+              title="Redo (Ctrl/Cmd+Shift+Z)"
+              aria-label="Redo"
+              disabled
+            >
+              Redo
             </button>
           </div>
         </section>
