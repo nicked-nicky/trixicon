@@ -27,6 +27,18 @@ jobs:
       - name: Check JavaScript syntax
         run: node --check app.js
 
+      # GitHub Pages caches assets for 10 minutes. Versioning them per commit
+      # makes a just-deployed HTML document fetch the matching CSS and JS
+      # instead of a stale pair from the browser or CDN cache.
+      - name: Version asset URLs
+        run: |
+          version="${GITHUB_SHA:0:7}"
+          sed -i \
+            -e "s|href=\"styles\.css\"|href=\"styles.css?v=${version}\"|" \
+            -e "s|src=\"app\.js\"|src=\"app.js?v=${version}\"|" \
+            index.html
+          grep -nE 'styles\.css|app\.js' index.html
+
       - name: Configure Pages
         uses: actions/configure-pages@v6
 
