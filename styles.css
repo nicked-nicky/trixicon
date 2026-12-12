@@ -535,13 +535,6 @@ kbd {
   background: #dc3f1c;
 }
 
-.export-button:disabled {
-  border-color: var(--line);
-  background: transparent;
-  color: var(--muted);
-  opacity: 1;
-}
-
 .export-button svg {
   width: 18px;
   height: 18px;
