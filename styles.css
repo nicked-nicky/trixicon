@@ -338,39 +338,21 @@ kbd {
   font-size: 10px;
 }
 
-.select-wrap {
-  position: relative;
-}
-
-.select-wrap select {
+.size-input {
   width: 100%;
   height: 42px;
-  padding: 0 34px 0 10px;
-  appearance: none;
+  padding: 0 10px;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--text);
-  cursor: pointer;
-  font-size: 13px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
-.select-wrap select:hover {
+.size-input:hover,
+.size-input:focus {
   border-color: var(--accent);
-}
-
-.select-chevron {
-  position: absolute;
-  top: 50%;
-  right: 13px;
-  width: 10px;
-  height: 7px;
-  fill: none;
-  stroke: var(--muted);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5;
-  pointer-events: none;
-  transform: translateY(-50%);
 }
 
 .history {

@@ -100,13 +100,18 @@
 
       <aside class="panel" aria-label="Icon controls">
         <section class="group">
-          <label class="label" for="matrixSize">Matrix size</label>
-          <div class="select-wrap">
-            <select id="matrixSize" aria-label="Matrix size"></select>
-            <svg class="select-chevron" viewBox="0 0 12 8" aria-hidden="true">
-              <path d="m1 1 5 5 5-5" />
-            </svg>
-          </div>
+          <label class="label" for="matrixSize">Side size</label>
+          <input
+            class="size-input"
+            id="matrixSize"
+            type="number"
+            min="1"
+            max="128"
+            step="1"
+            value="16"
+            inputmode="numeric"
+            title="Side size from 1 to 128"
+          />
         </section>
 
         <section class="group">

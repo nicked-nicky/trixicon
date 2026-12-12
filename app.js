@@ -1,6 +1,7 @@
 "use strict";
 
-const SIZES = [8, 12, 16, 24, 32, 48, 64];
+const MIN_SIZE = 1;
+const MAX_SIZE = 128;
 const DEFAULT_SIZE = 16;
 const DEFAULT_INK = "#171814";
 const DARK_INK = "#f1eee4";
@@ -55,7 +56,6 @@ let toastTimer = 0;
 init();
 
 function init() {
-  populateSizes();
   bindEvents();
   applyTheme(getCurrentTheme());
   buildGrid();
@@ -63,19 +63,24 @@ function init() {
   updateReadout();
 }
 
-function populateSizes() {
-  for (const size of SIZES) {
-    const option = document.createElement("option");
-    option.value = String(size);
-    option.textContent = `${size} × ${size}`;
-    option.selected = size === state.size;
-    els.matrixSize.append(option);
-  }
-}
-
 function bindEvents() {
   els.matrixSize.addEventListener("change", () => {
-    resizeMatrix(Number(els.matrixSize.value));
+    const raw = els.matrixSize.value.trim();
+    const parsed = Number(raw);
+
+    if (!raw || !Number.isFinite(parsed)) {
+      els.matrixSize.value = String(state.size);
+      return;
+    }
+
+    const nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(parsed)));
+
+    if (nextSize !== parsed) {
+      showToast(`Side size is ${MIN_SIZE}–${MAX_SIZE}`);
+    }
+
+    els.matrixSize.value = String(nextSize);
+    resizeMatrix(nextSize);
   });
 
   els.grid.addEventListener("click", (event) => {

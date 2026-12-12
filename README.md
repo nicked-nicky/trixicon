@@ -4,7 +4,7 @@ A tiny, dependency-free matrix icon editor. Draw crisp little icons on a square 
 
 ## Features
 
-- Seven matrix sizes from 8 × 8 to 64 × 64
+- Custom square side size from 1 × 1 to 128 × 128
 - Click to toggle a cell, drag to paint or erase, and Shift-click for straight or diagonal lines
 - Fill all, clear all, and invert actions
 - Undo and redo with 10 steps, plus `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`
