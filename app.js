@@ -36,6 +36,9 @@ let anchor = null;
 let anchorEl = null;
 let previewEls = [];
 let hoveredIndex = -1;
+let isDrawing = false;
+let drawValue = 1;
+let lastPaintedIndex = -1;
 let toastTimer = 0;
 
 init();
@@ -65,6 +68,10 @@ function bindEvents() {
   });
 
   els.grid.addEventListener("click", (event) => {
+    // Pointer presses are handled on pointerdown so that dragging can paint.
+    // detail === 0 keeps keyboard and assistive-technology activation working.
+    if (event.detail !== 0) return;
+
     const cell = event.target.closest(".cell");
     if (!cell || !els.grid.contains(cell)) return;
 
@@ -72,17 +79,32 @@ function bindEvents() {
     activateCell(index, event.shiftKey);
   });
 
-  els.grid.addEventListener("pointermove", (event) => {
-    if (event.pointerType === "touch") return;
+  els.grid.addEventListener("pointerdown", onGridPointerDown);
 
-    const cell = event.target.closest(".cell");
+  els.grid.addEventListener("pointermove", (event) => {
+    const cell = cellFromPoint(event.clientX, event.clientY);
     if (!cell) {
       hoveredIndex = -1;
+      lastPaintedIndex = -1;
       clearPreview();
       return;
     }
 
     hoveredIndex = Number(cell.dataset.index);
+
+    if (isDrawing) {
+      if (event.pointerType === "mouse" && event.buttons === 0) {
+        endDrag();
+        return;
+      }
+
+      clearPreview();
+      paintDragTo(hoveredIndex);
+      return;
+    }
+
+    if (event.pointerType === "touch") return;
+
     if (event.shiftKey) {
       showPreview(hoveredIndex);
     } else {
@@ -92,17 +114,22 @@ function bindEvents() {
 
   els.grid.addEventListener("pointerleave", () => {
     hoveredIndex = -1;
+    lastPaintedIndex = -1;
     clearPreview();
   });
 
   els.grid.addEventListener("keydown", onGridKeyDown);
 
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Shift" && hoveredIndex >= 0 && anchor) {
+    if (event.key === "Shift" && !isDrawing && hoveredIndex >= 0 && anchor) {
       showPreview(hoveredIndex);
     }
 
     if (event.key === "Escape") {
+      endDrag();
       clearAnchor();
       clearPreview();
     }
@@ -113,6 +140,7 @@ function bindEvents() {
   });
 
   window.addEventListener("blur", () => {
+    endDrag();
     clearPreview();
   });
 
@@ -226,15 +254,89 @@ function resizeMatrix(nextSize) {
     }
   }
 
+  endDrag();
   clearAnchor();
   clearPreview();
   hoveredIndex = -1;
+  lastPaintedIndex = -1;
 
   state.size = nextSize;
   state.cells = nextCells;
   state.filled = filled;
 
   buildGrid();
+  updateReadout();
+}
+
+function cellFromPoint(clientX, clientY) {
+  const element = document.elementFromPoint(clientX, clientY);
+  const cell = element?.closest?.(".cell");
+  return cell && els.grid.contains(cell) ? cell : null;
+}
+
+function onGridPointerDown(event) {
+  if (!event.isPrimary) return;
+  if (event.pointerType === "mouse" && event.button !== 0) return;
+
+  const cell = event.target.closest(".cell");
+  if (!cell || !els.grid.contains(cell)) return;
+
+  event.preventDefault();
+  endDrag();
+
+  const index = Number(cell.dataset.index);
+  const row = Math.floor(index / state.size);
+  const col = index % state.size;
+
+  setRovingTabStop(index);
+  cell.focus({ preventScroll: true });
+
+  if (event.shiftKey && anchor) {
+    activateCell(index, true);
+    return;
+  }
+
+  const value = state.cells[index] ? 0 : 1;
+  paintCell(index, value);
+  setAnchor(row, col, value);
+  clearPreview();
+  updateReadout();
+
+  isDrawing = true;
+  drawValue = value;
+  lastPaintedIndex = index;
+  els.grid.classList.add("is-drawing");
+}
+
+function paintDragTo(index) {
+  if (!isDrawing) return;
+
+  const row = Math.floor(index / state.size);
+  const col = index % state.size;
+
+  if (lastPaintedIndex >= 0) {
+    const lastRow = Math.floor(lastPaintedIndex / state.size);
+    const lastCol = lastPaintedIndex % state.size;
+    const line = lineCells(lastRow, lastCol, row, col);
+
+    for (const [lineRow, lineCol] of line) {
+      paintCell(lineRow * state.size + lineCol, drawValue);
+    }
+  } else {
+    paintCell(index, drawValue);
+  }
+
+  setAnchor(row, col, drawValue);
+  lastPaintedIndex = index;
+  updateReadout();
+}
+
+function endDrag() {
+  if (!isDrawing) return;
+
+  isDrawing = false;
+  lastPaintedIndex = -1;
+  els.grid.classList.remove("is-drawing");
   updateReadout();
 }
 

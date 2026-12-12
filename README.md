@@ -6,6 +6,7 @@ A tiny, dependency-free icon editor. Draw on a square matrix, draw fast lines wi
 
 - Seven square matrix sizes from 8 × 8 to 64 × 64.
 - Click a cell to fill or clear it.
+- Drag across cells to paint or erase a continuous stroke.
 - Click one cell, then Shift-click another to draw a straight or diagonal line.
 - Fill all, clear all, and invert actions.
 - Single ink color with a live color picker.
