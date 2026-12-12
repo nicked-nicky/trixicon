@@ -11,6 +11,7 @@ A tiny, dependency-free icon editor. Draw on a square matrix, draw fast lines wi
 - Fill all, clear all, and invert actions.
 - Undo and redo with 10 steps of history, plus Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z shortcuts.
 - Single ink color with a live color picker.
+- Light and dark themes with a header toggle; the default ink adapts to stay visible.
 - SVG export merges adjacent cells into one simplified path with joined outlines.
 - PNG export produces a crisp, transparent image up to 1024 × 1024 px.
 - Arrow-key navigation and keyboard toggling for accessible editing.

@@ -3,12 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f4f1e8" />
+    <meta name="theme-color" content="#e7e3d9" />
     <meta
       name="description"
       content="Trixicon is a tiny matrix editor for drawing crisp little icons and exporting them as clean SVG or transparent PNG files."
     />
     <title>Trixicon — Pixel icon maker</title>
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem("trixicon-theme");
+          const dark =
+            saved === "dark" ||
+            (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.content = dark ? "#141411" : "#e7e3d9";
+        } catch {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23171814'/%3E%3Cpath fill='%23f4f1e8' d='M8 8h5v5H8zm11 0h5v5h-5zm-5.5 5.5h5v5h-5zM8 19h5v5H8zm11 0h5v5h-5zm-5.5 0h5v5h-5z'/%3E%3C/svg%3E"
@@ -32,6 +47,36 @@
         </span>
         <span class="brand-name">Trixicon</span>
       </a>
+
+      <div class="theme-switch" role="group" aria-label="Color theme">
+        <button
+          class="theme-option"
+          type="button"
+          data-theme="light"
+          aria-label="Light theme"
+          aria-pressed="true"
+          title="Light theme"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.2" />
+            <path
+              d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"
+            />
+          </svg>
+        </button>
+        <button
+          class="theme-option"
+          type="button"
+          data-theme="dark"
+          aria-label="Dark theme"
+          aria-pressed="false"
+          title="Dark theme"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5Z" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     <main class="layout">

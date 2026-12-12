@@ -7,9 +7,25 @@
   --accent: #ff5a36;
   --accent-hover: #ef4b27;
   --pixel: #171814;
-  --grid-line: rgba(23, 24, 20, 0.13);
+  --grid-rgb: 23, 24, 20;
+  --grid-alpha: 0.13;
+  --kbd-bg: #ffffff;
   --font: "Geist", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --mono: "Geist Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141411;
+  --surface: #1d1d19;
+  --text: #f1eee4;
+  --muted: #a6a295;
+  --line: #3c3b34;
+  --accent: #ff6a45;
+  --accent-hover: #ff7d5c;
+  --pixel: #f1eee4;
+  --grid-rgb: 241, 238, 228;
+  --kbd-bg: #26251f;
 }
 
 *,
@@ -59,7 +75,9 @@ button {
 
 .masthead {
   display: flex;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .brand {
@@ -89,6 +107,45 @@ button {
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1;
+}
+
+.theme-switch {
+  display: grid;
+  grid-template-columns: repeat(2, 37px);
+  border: 1px solid var(--line);
+}
+
+.theme-option {
+  display: grid;
+  height: 31px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.theme-option + .theme-option {
+  border-left: 1px solid var(--line);
+}
+
+.theme-option:hover {
+  color: var(--text);
+}
+
+.theme-option[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--surface);
+}
+
+.theme-option svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
 }
 
 /* Layout */
@@ -158,8 +215,8 @@ button {
   border: 1.5px solid var(--text);
   background-color: transparent;
   background-image:
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    linear-gradient(to right, rgba(var(--grid-rgb), var(--grid-alpha)) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--grid-rgb), var(--grid-alpha)) 1px, transparent 1px);
   background-size: calc(100% / var(--n)) calc(100% / var(--n));
   cursor: crosshair;
   isolation: isolate;
@@ -235,7 +292,7 @@ kbd {
   display: inline-block;
   padding: 1px 4px;
   border: 1px solid var(--line);
-  background: #ffffff;
+  background: var(--kbd-bg);
   color: var(--text);
   font-family: var(--mono);
   font-size: 9.5px;
@@ -371,9 +428,7 @@ kbd {
 .export-button:disabled {
   cursor: not-allowed;
   opacity: 0.35;
-}
-
-.ink-row {
+}.ink-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -478,6 +533,13 @@ kbd {
 
 .export-button:active {
   background: #dc3f1c;
+}
+
+.export-button:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted);
+  opacity: 1;
 }
 
 .export-button svg {

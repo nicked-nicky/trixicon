@@ -3,6 +3,8 @@
 const SIZES = [8, 12, 16, 24, 32, 48, 64];
 const DEFAULT_SIZE = 16;
 const DEFAULT_INK = "#171814";
+const DARK_INK = "#f1eee4";
+const THEME_KEY = "trixicon-theme";
 const PNG_MAX = 1024;
 const HISTORY_LIMIT = 10;
 
@@ -22,6 +24,8 @@ const els = {
   exportLabel: document.querySelector("#exportLabel"),
   exportNote: document.querySelector("#exportNote"),
   formatButtons: [...document.querySelectorAll(".format-option")],
+  themeButtons: [...document.querySelectorAll(".theme-option")],
+  themeColor: document.querySelector('meta[name="theme-color"]'),
   toast: document.querySelector("#toast"),
 };
 
@@ -45,6 +49,7 @@ let hoveredIndex = -1;
 let isDrawing = false;
 let drawValue = 1;
 let lastPaintedIndex = -1;
+let inkIsDefault = true;
 let toastTimer = 0;
 
 init();
@@ -52,7 +57,7 @@ init();
 function init() {
   populateSizes();
   bindEvents();
-  setInk(DEFAULT_INK);
+  applyTheme(getCurrentTheme());
   buildGrid();
   setFormat("svg");
   updateReadout();
@@ -202,7 +207,14 @@ function bindEvents() {
   els.undo.addEventListener("click", undo);
   els.redo.addEventListener("click", redo);
 
+  for (const button of els.themeButtons) {
+    button.addEventListener("click", () => {
+      applyTheme(button.dataset.theme, true);
+    });
+  }
+
   els.ink.addEventListener("input", (event) => {
+    inkIsDefault = false;
     setInk(event.target.value);
     updateReadout();
   });
@@ -220,8 +232,8 @@ function buildGrid() {
   els.grid.replaceChildren();
   els.grid.style.setProperty("--n", String(state.size));
   els.grid.style.setProperty(
-    "--grid-line",
-    `rgba(23, 24, 20, ${state.size >= 48 ? 0.08 : state.size >= 32 ? 0.1 : 0.14})`,
+    "--grid-alpha",
+    String(state.size >= 48 ? 0.08 : state.size >= 32 ? 0.1 : 0.14),
   );
   els.grid.setAttribute("aria-rowcount", String(state.size));
   els.grid.setAttribute("aria-colcount", String(state.size));
@@ -520,7 +532,37 @@ function setRovingTabStop(index) {
 function setInk(value) {
   state.ink = value;
   els.grid.style.setProperty("--pixel", value);
+  els.ink.value = value;
   els.inkValue.textContent = value.toUpperCase();
+}
+
+function getCurrentTheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme, persist = false) {
+  const dark = theme === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+    } catch {
+      // Storage can be unavailable; the theme still applies for this visit.
+    }
+  }
+
+  for (const button of els.themeButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.theme === theme));
+  }
+
+  if (els.themeColor) {
+    els.themeColor.content = dark ? "#141411" : "#e7e3d9";
+  }
+
+  if (inkIsDefault) {
+    setInk(dark ? DARK_INK : DEFAULT_INK);
+  }
 }
 
 function setFormat(format) {
