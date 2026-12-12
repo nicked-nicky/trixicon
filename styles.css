@@ -392,44 +392,44 @@ kbd {
   opacity: 0.35;
 }
 
-.history {
-  display: flex;
-  gap: 4px;
-}
-
-.history-button {
-  height: 23px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 10px;
-  font-weight: 500;
-}
-
-.history-button:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent-hover);
-}
-
-.history-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
-}
-
 .actions {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 6px;
 }
 
 .actions .button {
-  grid-column: span 2;
+  grid-column: span 4;
 }
 
 .actions .button-wide {
   grid-column: span 3;
+}
+
+.actions .button-half {
+  grid-column: span 6;
+}
+
+.shape-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.shape-option.is-active {
+  border-color: var(--accent);
+  background: rgba(255, 90, 54, 0.08);
+  color: var(--accent-hover);
+}
+
+.shape-option.is-filled {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.shape-option.is-filled .shape-body {
+  fill: currentColor;
 }
 
 .button {
@@ -447,6 +447,18 @@ kbd {
   border-color: var(--accent);
 }
 
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
 .button:active {
   background: rgba(255, 90, 54, 0.08);
 }
@@ -455,21 +467,19 @@ kbd {
 .export-button:disabled {
   cursor: not-allowed;
   opacity: 0.35;
-}.ink-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 11px;
 }
 
 .color-well {
-  display: block;
-  width: 42px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
   height: 42px;
-  flex: 0 0 auto;
-  padding: 3px;
+  padding: 0 10px;
   border: 1px solid var(--line);
-  background: transparent;
+  background: var(--pixel);
+  color: var(--ink-contrast, var(--text));
   cursor: pointer;
 }
 
@@ -483,14 +493,24 @@ kbd {
 }
 
 .color-well input[type="color"] {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   padding: 0;
+  opacity: 0;
   appearance: none;
   border: 0;
   background: none;
   cursor: pointer;
+}
+
+.color-well .meta {
+  position: relative;
+  color: inherit;
+  font-size: 11px;
+  pointer-events: none;
 }
 
 .color-well input[type="color"]::-webkit-color-swatch-wrapper {
@@ -548,7 +568,7 @@ kbd {
   padding: 0 13px;
   border: 1px solid #d44120;
   background: var(--accent);
-  color: #171310;
+  color: white;
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;

@@ -16,15 +16,23 @@ const els = {
   sizeDown: document.querySelector("#sizeDown"),
   sizeUp: document.querySelector("#sizeUp"),
   sizeLabel: document.querySelector("#sizeLabel"),
+  thickness: document.querySelector("#thickness"),
+  thicknessDown: document.querySelector("#thicknessDown"),
+  thicknessUp: document.querySelector("#thicknessUp"),
+  shapeButtons: [...document.querySelectorAll(".shape-option")],
+  hint: document.querySelector("#hint"),
   fillCount: document.querySelector("#fillCount"),
   fillAll: document.querySelector("#fillAll"),
   clearAll: document.querySelector("#clearAll"),
   invert: document.querySelector("#invert"),
   mirrorH: document.querySelector("#mirrorH"),
   mirrorV: document.querySelector("#mirrorV"),
+  rotateCCW: document.querySelector("#rotateCCW"),
+  rotateCW: document.querySelector("#rotateCW"),
   undo: document.querySelector("#undo"),
   redo: document.querySelector("#redo"),
   ink: document.querySelector("#ink"),
+  inkWell: document.querySelector(".color-well"),
   inkValue: document.querySelector("#inkValue"),
   exportButton: document.querySelector("#export"),
   exportLabel: document.querySelector("#exportLabel"),
@@ -35,12 +43,15 @@ const els = {
   toast: document.querySelector("#toast"),
 };
 
+const HINT_HTML = els.hint.innerHTML;
+
 const state = {
   size: DEFAULT_SIZE,
   cells: new Uint8Array(DEFAULT_SIZE * DEFAULT_SIZE),
   filled: 0,
   ink: DEFAULT_INK,
   format: "svg",
+  thickness: 1,
 };
 
 const undoStack = [];
@@ -57,7 +68,14 @@ let drawValue = 1;
 let lastPaintedIndex = -1;
 let inkIsDefault = true;
 let toastTimer = 0;
-let sizeWheelDelta = 0;
+let activeShape = null;
+let shapeFilled = false;
+let shapeTool = null;
+let shapeFillMode = false;
+let shapeValue = 1;
+let shapeStart = null;
+let shapeBaseline = null;
+let isShaping = false;
 
 init();
 
@@ -91,32 +109,48 @@ function bindEvents() {
 
   els.sizeDown.addEventListener("click", () => stepSize(-1));
   els.sizeUp.addEventListener("click", () => stepSize(1));
+  bindWheelStep(els.matrixSize, stepSize);
 
-  els.matrixSize.addEventListener(
-    "wheel",
-    (event) => {
-      event.preventDefault();
+  els.thickness.addEventListener("change", () => {
+    const raw = els.thickness.value.trim();
+    const parsed = Number(raw);
 
-      const delta =
-        event.deltaMode === 1
-          ? event.deltaY * 16
-          : event.deltaMode === 2
-            ? event.deltaY * 100
-            : event.deltaY;
+    if (!raw || !Number.isFinite(parsed)) {
+      els.thickness.value = String(state.thickness);
+      return;
+    }
 
-      sizeWheelDelta += delta;
-      if (Math.abs(sizeWheelDelta) < WHEEL_STEP) return;
+    const nextThickness = Math.min(MAX_SIZE, Math.max(1, Math.round(parsed)));
 
-      const direction = sizeWheelDelta < 0 ? 1 : -1;
-      sizeWheelDelta = 0;
-      stepSize(direction);
-    },
-    { passive: false },
-  );
+    if (nextThickness !== parsed) {
+      showToast(`Thickness is 1–${MAX_SIZE}`);
+    }
 
-  els.matrixSize.addEventListener("pointerleave", () => {
-    sizeWheelDelta = 0;
+    els.thickness.value = String(nextThickness);
+    setThickness(nextThickness);
   });
+
+  els.thicknessDown.addEventListener("click", () => stepThickness(-1));
+  els.thicknessUp.addEventListener("click", () => stepThickness(1));
+  bindWheelStep(els.thickness, stepThickness);
+
+  for (const button of els.shapeButtons) {
+    button.addEventListener("click", () => {
+      const tool = button.dataset.shape;
+
+      if (activeShape !== tool) {
+        setActiveShape(tool, false);
+      } else if (shapeFilled) {
+        setActiveShape(tool, false);
+      } else {
+        setActiveShape(null, false);
+      }
+    });
+
+    button.addEventListener("dblclick", () => {
+      setActiveShape(button.dataset.shape, true);
+    });
+  }
 
   els.grid.addEventListener("click", (event) => {
     // Pointer presses are handled on pointerdown so that dragging can paint.
@@ -142,6 +176,20 @@ function bindEvents() {
     }
 
     hoveredIndex = Number(cell.dataset.index);
+
+    if (isShaping) {
+      if (event.pointerType === "mouse" && event.buttons === 0) {
+        endShapeDrag();
+        return;
+      }
+
+      applyShapeTo(
+        Math.floor(hoveredIndex / state.size),
+        hoveredIndex % state.size,
+        event.shiftKey,
+      );
+      return;
+    }
 
     if (isDrawing) {
       if (event.pointerType === "mouse" && event.buttons === 0) {
@@ -173,6 +221,8 @@ function bindEvents() {
 
   window.addEventListener("pointerup", endDrag);
   window.addEventListener("pointercancel", endDrag);
+  window.addEventListener("pointerup", endShapeDrag);
+  window.addEventListener("pointercancel", endShapeDrag);
 
   window.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -192,23 +242,43 @@ function bindEvents() {
       }
     }
 
-    if (event.key === "Shift" && !isDrawing && hoveredIndex >= 0 && anchor) {
-      showPreview(hoveredIndex);
+    if (event.key === "Shift") {
+      if (isShaping && hoveredIndex >= 0) {
+        applyShapeTo(
+          Math.floor(hoveredIndex / state.size),
+          hoveredIndex % state.size,
+          true,
+        );
+      } else if (!isDrawing && !activeShape && hoveredIndex >= 0 && anchor) {
+        showPreview(hoveredIndex);
+      }
     }
 
     if (event.key === "Escape") {
       endDrag();
+      endShapeDrag();
       clearAnchor();
       clearPreview();
     }
   });
 
   window.addEventListener("keyup", (event) => {
-    if (event.key === "Shift") clearPreview();
+    if (event.key !== "Shift") return;
+
+    if (isShaping && hoveredIndex >= 0) {
+      applyShapeTo(
+        Math.floor(hoveredIndex / state.size),
+        hoveredIndex % state.size,
+        false,
+      );
+    }
+
+    clearPreview();
   });
 
   window.addEventListener("blur", () => {
     endDrag();
+    endShapeDrag();
     clearPreview();
   });
 
@@ -246,6 +316,8 @@ function bindEvents() {
 
   els.mirrorH.addEventListener("click", () => mirrorMatrix("horizontal"));
   els.mirrorV.addEventListener("click", () => mirrorMatrix("vertical"));
+  els.rotateCCW.addEventListener("click", () => rotateMatrix(-1));
+  els.rotateCW.addEventListener("click", () => rotateMatrix(1));
 
   els.undo.addEventListener("click", undo);
   els.redo.addEventListener("click", redo);
@@ -285,6 +357,34 @@ function mirrorMatrix(axis) {
       const nextRow = axis === "vertical" ? size - 1 - row : row;
       const nextCol = axis === "horizontal" ? size - 1 - col : col;
       next[nextRow * size + nextCol] = source[row * size + col];
+    }
+  }
+
+  state.cells = next;
+  repaintAllCells();
+  clearAnchor();
+  clearPreview();
+  updateReadout();
+}
+
+function rotateMatrix(direction) {
+  if (state.filled === 0) return;
+
+  recordHistory();
+
+  const size = state.size;
+  const source = state.cells;
+  const next = new Uint8Array(source.length);
+
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      const value = source[row * size + col];
+
+      if (direction > 0) {
+        next[col * size + (size - 1 - row)] = value;
+      } else {
+        next[(size - 1 - col) * size + row] = value;
+      }
     }
   }
 
@@ -353,9 +453,207 @@ function stepSize(delta) {
   resizeMatrix(nextSize);
 }
 
+function setThickness(value) {
+  const nextThickness = Math.min(MAX_SIZE, Math.max(1, value));
+  if (nextThickness === state.thickness) return;
+
+  state.thickness = nextThickness;
+  els.thickness.value = String(nextThickness);
+  updateReadout();
+}
+
+function stepThickness(delta) {
+  setThickness(state.thickness + delta);
+}
+
+function bindWheelStep(input, onStep) {
+  let accumulated = 0;
+
+  input.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+
+      const delta =
+        event.deltaMode === 1
+          ? event.deltaY * 16
+          : event.deltaMode === 2
+            ? event.deltaY * 100
+            : event.deltaY;
+
+      accumulated += delta;
+      if (Math.abs(accumulated) < WHEEL_STEP) return;
+
+      const direction = accumulated < 0 ? 1 : -1;
+      accumulated = 0;
+      onStep(direction);
+    },
+    { passive: false },
+  );
+
+  input.addEventListener("pointerleave", () => {
+    accumulated = 0;
+  });
+}
+
+function setActiveShape(tool, filled = false) {
+  activeShape = tool;
+  shapeFilled = tool !== null && filled;
+
+  for (const button of els.shapeButtons) {
+    const active = button.dataset.shape === activeShape;
+    button.classList.toggle("is-active", active && !shapeFilled);
+    button.classList.toggle("is-filled", active && shapeFilled);
+    button.setAttribute("aria-pressed", String(active));
+  }
+
+  if (activeShape) {
+    const fill = shapeFilled ? "filled " : "";
+    const square =
+      activeShape === "rectangle" ? " Hold Shift for a square." : "";
+    els.hint.textContent = `Drag to draw a ${fill}${activeShape}.${square}`;
+  } else {
+    els.hint.innerHTML = HINT_HTML;
+  }
+}
+
+function beginShapeDrag(row, col, lockAspect) {
+  clearAnchor();
+  clearPreview();
+  recordHistory();
+
+  const startIndex = row * state.size + col;
+
+  isShaping = true;
+  shapeTool = activeShape;
+  shapeFillMode = shapeFilled;
+  shapeValue = state.cells[startIndex] ? 0 : 1;
+  shapeBaseline = new Uint8Array(state.cells);
+  shapeStart = { row, col };
+  els.grid.classList.add("is-shaping");
+
+  applyShapeTo(row, col, lockAspect);
+}
+
+function applyShapeTo(endRow, endCol, lockAspect = false) {
+  if (!isShaping || !shapeStart || !shapeBaseline) return;
+
+  const bounds = getShapeBounds(
+    shapeStart.row,
+    shapeStart.col,
+    endRow,
+    endCol,
+    shapeTool,
+    lockAspect,
+  );
+  const thickness = Math.max(1, state.thickness);
+
+  for (let row = 0; row < state.size; row += 1) {
+    for (let col = 0; col < state.size; col += 1) {
+      const index = row * state.size + col;
+      const inShape = isShapeCell(
+        row,
+        col,
+        bounds,
+        thickness,
+        shapeTool,
+        shapeFillMode,
+      );
+      const value = inShape ? shapeValue : shapeBaseline[index];
+
+      if (state.cells[index] === value) continue;
+
+      state.cells[index] = value;
+      state.filled += value ? 1 : -1;
+      syncCell(index);
+    }
+  }
+
+  updateReadout();
+}
+
+function getShapeBounds(rowA, colA, rowB, colB, tool, lockAspect) {
+  if (tool === "circle" || lockAspect) {
+    const rowDirection = rowB < rowA ? -1 : 1;
+    const colDirection = colB < colA ? -1 : 1;
+    const rowRoom = rowDirection < 0 ? rowA + 1 : state.size - rowA;
+    const colRoom = colDirection < 0 ? colA + 1 : state.size - colA;
+    const side = Math.min(
+      Math.max(Math.abs(rowB - rowA), Math.abs(colB - colA)) + 1,
+      rowRoom,
+      colRoom,
+    );
+    const row2 = rowA + rowDirection * (side - 1);
+    const col2 = colA + colDirection * (side - 1);
+
+    return {
+      top: Math.min(rowA, row2),
+      bottom: Math.max(rowA, row2),
+      left: Math.min(colA, col2),
+      right: Math.max(colA, col2),
+    };
+  }
+
+  return {
+    top: Math.min(rowA, rowB),
+    bottom: Math.max(rowA, rowB),
+    left: Math.min(colA, colB),
+    right: Math.max(colA, colB),
+  };
+}
+
+function isShapeCell(row, col, bounds, thickness, tool, filled) {
+  if (
+    row < bounds.top ||
+    row > bounds.bottom ||
+    col < bounds.left ||
+    col > bounds.right
+  ) {
+    return false;
+  }
+
+  if (tool === "circle") {
+    const radius = (bounds.right - bounds.left + 1) / 2;
+    const centerX = bounds.left + radius;
+    const centerY = bounds.top + radius;
+    const dx = col + 0.5 - centerX;
+    const dy = row + 0.5 - centerY;
+    const inner = Math.max(0, radius - thickness);
+    const distanceSquared = dx * dx + dy * dy;
+
+    if (filled) return distanceSquared <= radius * radius;
+
+    return (
+      distanceSquared <= radius * radius && distanceSquared >= inner * inner
+    );
+  }
+
+  if (filled) return true;
+
+  return (
+    row - bounds.top < thickness ||
+    bounds.bottom - row < thickness ||
+    col - bounds.left < thickness ||
+    bounds.right - col < thickness
+  );
+}
+
+function endShapeDrag() {
+  if (!isShaping) return;
+
+  isShaping = false;
+  shapeTool = null;
+  shapeFillMode = false;
+  shapeStart = null;
+  shapeBaseline = null;
+  els.grid.classList.remove("is-shaping");
+  updateReadout();
+}
+
 function resizeMatrix(nextSize) {
   if (nextSize === state.size) return;
 
+  endShapeDrag();
   recordHistory();
 
   const oldSize = state.size;
@@ -401,10 +699,16 @@ function onGridPointerDown(event) {
 
   event.preventDefault();
   endDrag();
+  endShapeDrag();
 
   const index = Number(cell.dataset.index);
   const row = Math.floor(index / state.size);
   const col = index % state.size;
+
+  if (activeShape) {
+    beginShapeDrag(row, col, event.shiftKey);
+    return;
+  }
 
   setRovingTabStop(index);
   cell.focus({ preventScroll: true });
@@ -479,6 +783,7 @@ function undo() {
   if (undoStack.length === 0) return;
 
   endDrag();
+  endShapeDrag();
   redoStack.push(snapshotState());
   if (redoStack.length > HISTORY_LIMIT) redoStack.shift();
 
@@ -489,6 +794,7 @@ function redo() {
   if (redoStack.length === 0) return;
 
   endDrag();
+  endShapeDrag();
   undoStack.push(snapshotState());
   if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
 
@@ -607,8 +913,24 @@ function setRovingTabStop(index) {
 function setInk(value) {
   state.ink = value;
   els.grid.style.setProperty("--pixel", value);
+  els.inkWell.style.setProperty("--pixel", value);
+  els.inkWell.style.setProperty("--ink-contrast", getInkContrast(value));
   els.ink.value = value;
   els.inkValue.textContent = value.toUpperCase();
+}
+
+function getInkContrast(value) {
+  const hex = value.replace("#", "");
+  const channels = [0, 2, 4].map((offset) => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.03928
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance =
+    0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+
+  return luminance > 0.179 ? "#171814" : "#ffffff";
 }
 
 function getCurrentTheme() {
@@ -658,11 +980,15 @@ function updateReadout() {
   els.sizeLabel.textContent = `${state.size} × ${state.size}`;
   els.sizeDown.disabled = state.size <= MIN_SIZE;
   els.sizeUp.disabled = state.size >= MAX_SIZE;
+  els.thicknessDown.disabled = state.thickness <= 1;
+  els.thicknessUp.disabled = state.thickness >= MAX_SIZE;
   els.fillCount.textContent = `${state.filled} / ${total} filled`;
   els.clearAll.disabled = state.filled === 0;
   els.fillAll.disabled = state.filled === total;
   els.mirrorH.disabled = state.filled === 0;
   els.mirrorV.disabled = state.filled === 0;
+  els.rotateCCW.disabled = state.filled === 0;
+  els.rotateCW.disabled = state.filled === 0;
   els.exportButton.disabled = state.filled === 0;
   els.exportLabel.textContent = `Export ${state.format.toUpperCase()}`;
   updateHistoryButtons();

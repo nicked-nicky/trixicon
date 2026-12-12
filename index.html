@@ -93,7 +93,7 @@
           aria-label="Icon matrix. Use arrow keys to move, Space to toggle a cell. Drag to draw."
         ></div>
 
-        <p class="hint">
+        <p class="hint" id="hint">
           Click to toggle, drag to draw, <kbd>Shift</kbd> + click for a line.
         </p>
       </section>
@@ -136,63 +136,269 @@
 
         <section class="group">
           <div class="group-head">
-            <span class="label">Actions</span>
-            <div class="history">
-              <button
-                class="history-button"
-                id="undo"
-                type="button"
-                title="Undo (Ctrl/Cmd+Z)"
-                aria-label="Undo"
-                disabled
-              >
-                Undo
-              </button>
-              <button
-                class="history-button"
-                id="redo"
-                type="button"
-                title="Redo (Ctrl/Cmd+Shift+Z)"
-                aria-label="Redo"
-                disabled
-              >
-                Redo
-              </button>
-            </div>
+            <span class="label" id="shapeLabel">Shapes</span>
+            <span class="meta">Dbl-click to fill</span>
           </div>
-          <div class="actions">
-            <button class="button" id="fillAll" type="button">Fill all</button>
-            <button class="button" id="clearAll" type="button">Clear all</button>
-            <button class="button" id="invert" type="button">Invert</button>
+          <div class="shape-actions" role="group" aria-labelledby="shapeLabel">
             <button
-              class="button button-wide"
-              id="mirrorH"
+              class="button shape-option icon-button"
               type="button"
-              title="Mirror left to right"
-              aria-label="Mirror horizontally"
+              data-shape="rectangle"
+              aria-pressed="false"
+              aria-label="Rectangle shape"
+              title="Draw a rectangle. Hold Shift for a square. Double-click to fill."
             >
-              Mirror H
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect class="shape-body" x="4" y="6" width="16" height="12" />
+              </svg>
             </button>
             <button
-              class="button button-wide"
-              id="mirrorV"
+              class="button shape-option icon-button"
               type="button"
-              title="Mirror top to bottom"
-              aria-label="Mirror vertically"
+              data-shape="circle"
+              aria-pressed="false"
+              aria-label="Circle shape"
+              title="Draw a circle. Double-click to fill."
             >
-              Mirror V
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle class="shape-body" cx="12" cy="12" r="8" />
+              </svg>
+            </button>
+          </div>
+          <div class="size-row">
+            <button
+              class="size-step"
+              id="thicknessDown"
+              type="button"
+              aria-label="Decrease outline thickness"
+              title="Decrease outline thickness"
+            >
+              −
+            </button>
+            <input
+              class="size-input"
+              id="thickness"
+              type="number"
+              min="1"
+              max="128"
+              step="1"
+              value="1"
+              inputmode="numeric"
+              aria-label="Outline thickness in cells"
+              title="Outline thickness in cells"
+            />
+            <button
+              class="size-step"
+              id="thicknessUp"
+              type="button"
+              aria-label="Increase outline thickness"
+              title="Increase outline thickness"
+            >
+              +
             </button>
           </div>
         </section>
 
         <section class="group">
-          <label class="label" for="ink">Ink</label>
-          <div class="ink-row">
-            <label class="color-well" for="ink">
-              <input id="ink" type="color" value="#171814" aria-label="Icon ink color" />
-            </label>
-            <span class="meta" id="inkValue">#171814</span>
+          <span class="label">Actions</span>
+          <div class="actions">
+            <button
+              class="button icon-button"
+              id="fillAll"
+              type="button"
+              aria-label="Fill all cells"
+              title="Fill all cells"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
+            </button>
+            <button
+              class="button icon-button"
+              id="clearAll"
+              type="button"
+              aria-label="Clear all cells"
+              title="Clear all cells"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z" />
+              </svg>
+            </button>
+            <button
+              class="button icon-button"
+              id="invert"
+              type="button"
+              aria-label="Invert filled and empty cells"
+              title="Invert filled and empty cells"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <rect x="4" y="4" width="16" height="16" />
+                <path d="M4 4h8v16H4z" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+            <button
+              class="button button-wide icon-button"
+              id="mirrorH"
+              type="button"
+              title="Mirror left to right"
+              aria-label="Mirror horizontally"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3v18" stroke-dasharray="3 3" />
+                <path d="M9 7 4 12l5 5M15 7l5 5-5 5" />
+              </svg>
+            </button>
+            <button
+              class="button button-wide icon-button"
+              id="mirrorV"
+              type="button"
+              title="Mirror top to bottom"
+              aria-label="Mirror vertically"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 12h18" stroke-dasharray="3 3" />
+                <path d="M7 9l5-5 5 5M7 15l5 5 5-5" />
+              </svg>
+            </button>
+            <button
+              class="button button-wide icon-button"
+              id="rotateCCW"
+              type="button"
+              title="Rotate counter-clockwise"
+              aria-label="Rotate counter-clockwise"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+            <button
+              class="button button-wide icon-button"
+              id="rotateCW"
+              type="button"
+              title="Rotate clockwise"
+              aria-label="Rotate clockwise"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+              </svg>
+            </button>
+            <button
+              class="button button-half icon-button"
+              id="undo"
+              type="button"
+              title="Undo (Ctrl/Cmd+Z)"
+              aria-label="Undo"
+              disabled
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 6 4 10l4 4" />
+                <path d="M4 10h9a5 5 0 0 1 0 10h-3" />
+              </svg>
+            </button>
+            <button
+              class="button button-half icon-button"
+              id="redo"
+              type="button"
+              title="Redo (Ctrl/Cmd+Shift+Z)"
+              aria-label="Redo"
+              disabled
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M16 6l4 4-4 4" />
+                <path d="M20 10h-9a5 5 0 0 0 0 10h3" />
+              </svg>
+            </button>
           </div>
+        </section>
+
+        <section class="group">
+          <span class="label">Ink</span>
+          <label class="color-well" for="ink">
+            <input id="ink" type="color" value="#171814" aria-label="Icon ink color" />
+            <span class="meta" id="inkValue">#171814</span>
+          </label>
         </section>
 
         <section class="group export">
