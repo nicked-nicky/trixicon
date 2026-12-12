@@ -1,0 +1,668 @@
+"use strict";
+
+const SIZES = [8, 12, 16, 24, 32, 48, 64];
+const DEFAULT_SIZE = 16;
+const DEFAULT_INK = "#171814";
+const PNG_MAX = 1024;
+
+const els = {
+  grid: document.querySelector("#grid"),
+  matrixSize: document.querySelector("#matrixSize"),
+  sizeLabel: document.querySelector("#sizeLabel"),
+  fillCount: document.querySelector("#fillCount"),
+  fillAll: document.querySelector("#fillAll"),
+  clearAll: document.querySelector("#clearAll"),
+  invert: document.querySelector("#invert"),
+  ink: document.querySelector("#ink"),
+  inkValue: document.querySelector("#inkValue"),
+  exportButton: document.querySelector("#export"),
+  exportLabel: document.querySelector("#exportLabel"),
+  exportNote: document.querySelector("#exportNote"),
+  formatButtons: [...document.querySelectorAll(".format-option")],
+  toast: document.querySelector("#toast"),
+};
+
+const state = {
+  size: DEFAULT_SIZE,
+  cells: new Uint8Array(DEFAULT_SIZE * DEFAULT_SIZE),
+  filled: 0,
+  ink: DEFAULT_INK,
+  format: "svg",
+};
+
+let cellEls = [];
+let tabStopEl = null;
+let anchor = null;
+let anchorEl = null;
+let previewEls = [];
+let hoveredIndex = -1;
+let toastTimer = 0;
+
+init();
+
+function init() {
+  populateSizes();
+  bindEvents();
+  setInk(DEFAULT_INK);
+  buildGrid();
+  setFormat("svg");
+  updateReadout();
+}
+
+function populateSizes() {
+  for (const size of SIZES) {
+    const option = document.createElement("option");
+    option.value = String(size);
+    option.textContent = `${size} × ${size}`;
+    option.selected = size === state.size;
+    els.matrixSize.append(option);
+  }
+}
+
+function bindEvents() {
+  els.matrixSize.addEventListener("change", () => {
+    resizeMatrix(Number(els.matrixSize.value));
+  });
+
+  els.grid.addEventListener("click", (event) => {
+    const cell = event.target.closest(".cell");
+    if (!cell || !els.grid.contains(cell)) return;
+
+    const index = Number(cell.dataset.index);
+    activateCell(index, event.shiftKey);
+  });
+
+  els.grid.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
+
+    const cell = event.target.closest(".cell");
+    if (!cell) {
+      hoveredIndex = -1;
+      clearPreview();
+      return;
+    }
+
+    hoveredIndex = Number(cell.dataset.index);
+    if (event.shiftKey) {
+      showPreview(hoveredIndex);
+    } else {
+      clearPreview();
+    }
+  });
+
+  els.grid.addEventListener("pointerleave", () => {
+    hoveredIndex = -1;
+    clearPreview();
+  });
+
+  els.grid.addEventListener("keydown", onGridKeyDown);
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Shift" && hoveredIndex >= 0 && anchor) {
+      showPreview(hoveredIndex);
+    }
+
+    if (event.key === "Escape") {
+      clearAnchor();
+      clearPreview();
+    }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    if (event.key === "Shift") clearPreview();
+  });
+
+  window.addEventListener("blur", () => {
+    clearPreview();
+  });
+
+  els.fillAll.addEventListener("click", () => {
+    state.cells.fill(1);
+    state.filled = state.cells.length;
+    repaintAllCells();
+    clearAnchor();
+    clearPreview();
+    updateReadout();
+  });
+
+  els.clearAll.addEventListener("click", () => {
+    state.cells.fill(0);
+    state.filled = 0;
+    repaintAllCells();
+    clearAnchor();
+    clearPreview();
+    updateReadout();
+  });
+
+  els.invert.addEventListener("click", () => {
+    for (let i = 0; i < state.cells.length; i += 1) {
+      state.cells[i] = state.cells[i] ? 0 : 1;
+    }
+    state.filled = state.cells.length - state.filled;
+    repaintAllCells();
+    clearAnchor();
+    clearPreview();
+    updateReadout();
+  });
+
+  els.ink.addEventListener("input", (event) => {
+    setInk(event.target.value);
+    updateReadout();
+  });
+
+  for (const button of els.formatButtons) {
+    button.addEventListener("click", () => {
+      setFormat(button.dataset.format);
+    });
+  }
+
+  els.exportButton.addEventListener("click", exportIcon);
+}
+
+function buildGrid() {
+  els.grid.replaceChildren();
+  els.grid.style.setProperty("--n", String(state.size));
+  els.grid.style.setProperty(
+    "--grid-line",
+    `rgba(23, 24, 20, ${state.size >= 48 ? 0.08 : state.size >= 32 ? 0.1 : 0.14})`,
+  );
+  els.grid.setAttribute("aria-rowcount", String(state.size));
+  els.grid.setAttribute("aria-colcount", String(state.size));
+
+  const fragment = document.createDocumentFragment();
+  const nextCellEls = [];
+
+  for (let row = 0; row < state.size; row += 1) {
+    const rowEl = document.createElement("div");
+    rowEl.className = "grid-row";
+    rowEl.setAttribute("role", "row");
+    rowEl.setAttribute("aria-rowindex", String(row + 1));
+
+    for (let col = 0; col < state.size; col += 1) {
+      const index = row * state.size + col;
+      const cell = document.createElement("button");
+      const filled = state.cells[index] === 1;
+
+      cell.type = "button";
+      cell.className = filled ? "cell on" : "cell";
+      cell.dataset.index = String(index);
+      cell.setAttribute("role", "gridcell");
+      cell.setAttribute("aria-colindex", String(col + 1));
+      cell.setAttribute("aria-selected", String(filled));
+      cell.setAttribute(
+        "aria-label",
+        `Row ${row + 1}, column ${col + 1}, ${filled ? "filled" : "empty"}`,
+      );
+      cell.tabIndex = index === 0 ? 0 : -1;
+
+      rowEl.append(cell);
+      nextCellEls.push(cell);
+    }
+
+    fragment.append(rowEl);
+  }
+
+  els.grid.append(fragment);
+  cellEls = nextCellEls;
+  tabStopEl = cellEls[0] ?? null;
+  anchorEl = null;
+  updateReadout();
+}
+
+function resizeMatrix(nextSize) {
+  if (nextSize === state.size) return;
+
+  const oldSize = state.size;
+  const oldCells = state.cells;
+  const nextCells = new Uint8Array(nextSize * nextSize);
+  const limit = Math.min(oldSize, nextSize);
+  let filled = 0;
+
+  for (let row = 0; row < limit; row += 1) {
+    for (let col = 0; col < limit; col += 1) {
+      const value = oldCells[row * oldSize + col];
+      nextCells[row * nextSize + col] = value;
+      filled += value;
+    }
+  }
+
+  clearAnchor();
+  clearPreview();
+  hoveredIndex = -1;
+
+  state.size = nextSize;
+  state.cells = nextCells;
+  state.filled = filled;
+
+  buildGrid();
+  updateReadout();
+}
+
+function activateCell(index, useShift) {
+  const row = Math.floor(index / state.size);
+  const col = index % state.size;
+
+  setRovingTabStop(index);
+
+  if (useShift && anchor) {
+    const brush = anchor.value;
+    const line = lineCells(anchor.row, anchor.col, row, col);
+
+    for (const [lineRow, lineCol] of line) {
+      paintCell(lineRow * state.size + lineCol, brush);
+    }
+
+    setAnchor(row, col, brush);
+  } else {
+    const value = state.cells[index] ? 0 : 1;
+    paintCell(index, value);
+    setAnchor(row, col, value);
+  }
+
+  clearPreview();
+  updateReadout();
+}
+
+function paintCell(index, value) {
+  if (state.cells[index] === value) return;
+
+  state.cells[index] = value;
+  state.filled += value ? 1 : -1;
+  syncCell(index);
+}
+
+function syncCell(index) {
+  const cell = cellEls[index];
+  if (!cell) return;
+
+  const filled = state.cells[index] === 1;
+  const row = Math.floor(index / state.size);
+  const col = index % state.size;
+
+  cell.classList.toggle("on", filled);
+  cell.setAttribute("aria-selected", String(filled));
+  cell.setAttribute(
+    "aria-label",
+    `Row ${row + 1}, column ${col + 1}, ${filled ? "filled" : "empty"}`,
+  );
+}
+
+function repaintAllCells() {
+  for (let i = 0; i < cellEls.length; i += 1) {
+    syncCell(i);
+  }
+}
+
+function setAnchor(row, col, value) {
+  if (anchorEl) anchorEl.classList.remove("is-anchor");
+
+  anchor = { row, col, value };
+  anchorEl = cellEls[row * state.size + col] ?? null;
+
+  if (anchorEl) anchorEl.classList.add("is-anchor");
+}
+
+function clearAnchor() {
+  if (anchorEl) anchorEl.classList.remove("is-anchor");
+  anchor = null;
+  anchorEl = null;
+}
+
+function setRovingTabStop(index) {
+  const cell = cellEls[index];
+  if (!cell) return;
+
+  if (tabStopEl && tabStopEl !== cell) tabStopEl.tabIndex = -1;
+  tabStopEl = cell;
+  tabStopEl.tabIndex = 0;
+}
+
+function setInk(value) {
+  state.ink = value;
+  els.grid.style.setProperty("--pixel", value);
+  els.inkValue.textContent = value.toUpperCase();
+}
+
+function setFormat(format) {
+  state.format = format;
+
+  for (const button of els.formatButtons) {
+    const active = button.dataset.format === format;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+
+  updateReadout();
+}
+
+function updateReadout() {
+  const total = state.cells.length;
+
+  els.sizeLabel.textContent = `${state.size} × ${state.size}`;
+  els.fillCount.textContent = `${state.filled} / ${total} filled`;
+  els.clearAll.disabled = state.filled === 0;
+  els.fillAll.disabled = state.filled === total;
+  els.exportButton.disabled = state.filled === 0;
+  els.exportLabel.textContent = `Export ${state.format.toUpperCase()}`;
+
+  if (state.format === "svg") {
+    els.exportNote.textContent = "Adjacent cells are merged into one clean vector path.";
+  } else {
+    const dimension = getPngDimension();
+    els.exportNote.textContent = `${dimension} × ${dimension} px PNG with a transparent background.`;
+  }
+}
+
+function showPreview(targetIndex) {
+  clearPreview();
+  if (!anchor || targetIndex < 0) return;
+
+  const targetRow = Math.floor(targetIndex / state.size);
+  const targetCol = targetIndex % state.size;
+  const line = lineCells(anchor.row, anchor.col, targetRow, targetCol);
+
+  for (const [row, col] of line) {
+    const cell = cellEls[row * state.size + col];
+    if (!cell) continue;
+    cell.classList.add("is-preview");
+    previewEls.push(cell);
+  }
+}
+
+function clearPreview() {
+  for (const cell of previewEls) {
+    cell.classList.remove("is-preview");
+  }
+  previewEls = [];
+}
+
+function onGridKeyDown(event) {
+  const cell = event.target.closest(".cell");
+  if (!cell) return;
+
+  const index = Number(cell.dataset.index);
+  const row = Math.floor(index / state.size);
+  const col = index % state.size;
+
+  if ((event.key === " " || event.key === "Enter") && event.shiftKey) {
+    event.preventDefault();
+    activateCell(index, true);
+    return;
+  }
+
+  let nextRow = row;
+  let nextCol = col;
+
+  switch (event.key) {
+    case "ArrowUp":
+      nextRow = Math.max(0, row - 1);
+      break;
+    case "ArrowDown":
+      nextRow = Math.min(state.size - 1, row + 1);
+      break;
+    case "ArrowLeft":
+      nextCol = Math.max(0, col - 1);
+      break;
+    case "ArrowRight":
+      nextCol = Math.min(state.size - 1, col + 1);
+      break;
+    case "Home":
+      nextCol = 0;
+      break;
+    case "End":
+      nextCol = state.size - 1;
+      break;
+    default:
+      return;
+  }
+
+  event.preventDefault();
+  const nextIndex = nextRow * state.size + nextCol;
+  setRovingTabStop(nextIndex);
+  cellEls[nextIndex]?.focus();
+  hoveredIndex = nextIndex;
+
+  if (event.shiftKey && anchor) {
+    showPreview(nextIndex);
+  } else {
+    clearPreview();
+  }
+}
+
+function lineCells(rowA, colA, rowB, colB) {
+  const cells = [];
+  let row = rowA;
+  let col = colA;
+  const deltaCol = Math.abs(colB - colA);
+  const deltaRow = -Math.abs(rowB - rowA);
+  const stepCol = colA < colB ? 1 : -1;
+  const stepRow = rowA < rowB ? 1 : -1;
+  let error = deltaCol + deltaRow;
+
+  while (true) {
+    cells.push([row, col]);
+
+    if (row === rowB && col === colB) break;
+
+    const doubled = 2 * error;
+    if (doubled >= deltaRow) {
+      error += deltaRow;
+      col += stepCol;
+    }
+    if (doubled <= deltaCol) {
+      error += deltaCol;
+      row += stepRow;
+    }
+  }
+
+  return cells;
+}
+
+function createSvgMarkup() {
+  const pathData = buildMergedPathData(state.cells, state.size);
+  if (!pathData) return "";
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${state.size} ${state.size}" width="512" height="512" shape-rendering="crispEdges" role="img" aria-label="Trixicon ${state.size} by ${state.size} icon">`,
+    `<title>Trixicon ${state.size} × ${state.size} icon</title>`,
+    `<path d="${pathData}" fill="${state.ink}" fill-rule="evenodd"/>`,
+    "</svg>",
+  ].join("");
+}
+
+function buildMergedPathData(cells, size) {
+  const stride = size + 1;
+  const edges = [];
+  const edgesByStart = new Map();
+
+  const isOn = (row, col) =>
+    row >= 0 &&
+    row < size &&
+    col >= 0 &&
+    col < size &&
+    cells[row * size + col] === 1;
+
+  const addEdge = (x1, y1, x2, y2, direction) => {
+    const edge = { x1, y1, x2, y2, direction, used: false };
+    const key = y1 * stride + x1;
+    let startingEdges = edgesByStart.get(key);
+
+    if (!startingEdges) {
+      startingEdges = [];
+      edgesByStart.set(key, startingEdges);
+    }
+
+    startingEdges.push(edge);
+    edges.push(edge);
+  };
+
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if (!isOn(row, col)) continue;
+
+      if (!isOn(row - 1, col)) addEdge(col, row, col + 1, row, 0);
+      if (!isOn(row, col + 1)) addEdge(col + 1, row, col + 1, row + 1, 1);
+      if (!isOn(row + 1, col)) addEdge(col + 1, row + 1, col, row + 1, 2);
+      if (!isOn(row, col - 1)) addEdge(col, row + 1, col, row, 3);
+    }
+  }
+
+  const pickNextEdge = (startingEdges, incomingDirection) => {
+    if (!startingEdges) return null;
+
+    let best = null;
+    let bestRank = 99;
+
+    for (const edge of startingEdges) {
+      if (edge.used) continue;
+
+      const turn = (edge.direction - incomingDirection + 4) % 4;
+      const rank = turn === 1 ? 0 : turn === 0 ? 1 : turn === 3 ? 2 : 3;
+
+      if (rank < bestRank) {
+        best = edge;
+        bestRank = rank;
+      }
+    }
+
+    return best;
+  };
+
+  const loops = [];
+
+  for (const firstEdge of edges) {
+    if (firstEdge.used) continue;
+
+    const points = [{ x: firstEdge.x1, y: firstEdge.y1 }];
+    let edge = firstEdge;
+    let closed = false;
+
+    while (edge && !edge.used) {
+      edge.used = true;
+      points.push({ x: edge.x2, y: edge.y2 });
+
+      if (edge.x2 === firstEdge.x1 && edge.y2 === firstEdge.y1) {
+        closed = true;
+        break;
+      }
+
+      edge = pickNextEdge(edgesByStart.get(edge.y2 * stride + edge.x2), edge.direction);
+    }
+
+    if (closed && points.length >= 4) loops.push(points);
+  }
+
+  return loops.map(loopToPath).filter(Boolean).join("");
+}
+
+function loopToPath(points) {
+  const vertices = points.slice(0, -1);
+  const simplified = [];
+  const length = vertices.length;
+
+  for (let i = 0; i < length; i += 1) {
+    const prev = vertices[(i - 1 + length) % length];
+    const current = vertices[i];
+    const next = vertices[(i + 1) % length];
+
+    const horizontal = prev.y === current.y && current.y === next.y;
+    const vertical = prev.x === current.x && current.x === next.x;
+
+    if (!horizontal && !vertical) simplified.push(current);
+  }
+
+  if (simplified.length < 3) return "";
+
+  let path = `M${simplified[0].x} ${simplified[0].y}`;
+  let previous = simplified[0];
+
+  for (let i = 1; i < simplified.length; i += 1) {
+    path += pathSegment(previous, simplified[i]);
+    previous = simplified[i];
+  }
+
+  return `${path}Z`;
+}
+
+function pathSegment(from, to) {
+  if (from.y === to.y) return `H${to.x}`;
+  if (from.x === to.x) return `V${to.y}`;
+  return `L${to.x} ${to.y}`;
+}
+
+function getPngDimension() {
+  const cellSize = Math.max(1, Math.floor(PNG_MAX / state.size));
+  return cellSize * state.size;
+}
+
+function exportIcon() {
+  if (state.filled === 0) return;
+
+  const baseName = `trixicon-${state.size}x${state.size}`;
+
+  if (state.format === "svg") {
+    const svg = createSvgMarkup();
+    if (!svg) return;
+
+    downloadBlob(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }), `${baseName}.svg`);
+    showToast("SVG exported — shapes merged");
+    return;
+  }
+
+  const cellSize = Math.max(1, Math.floor(PNG_MAX / state.size));
+  const dimension = cellSize * state.size;
+  const canvas = document.createElement("canvas");
+  canvas.width = dimension;
+  canvas.height = dimension;
+
+  const context = canvas.getContext("2d");
+  if (!context) {
+    showToast("PNG export is not available");
+    return;
+  }
+
+  context.imageSmoothingEnabled = false;
+  context.fillStyle = state.ink;
+
+  for (let row = 0; row < state.size; row += 1) {
+    for (let col = 0; col < state.size; col += 1) {
+      if (state.cells[row * state.size + col] !== 1) continue;
+      context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+    }
+  }
+
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      showToast("Could not create the PNG");
+      return;
+    }
+
+    downloadBlob(blob, `${baseName}.png`);
+    showToast(`PNG exported — ${dimension} × ${dimension}px`);
+  }, "image/png");
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = filename;
+  link.rel = "noopener";
+  document.body.append(link);
+  link.click();
+  link.remove();
+
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function showToast(message) {
+  window.clearTimeout(toastTimer);
+  els.toast.textContent = message;
+  els.toast.classList.add("is-visible");
+
+  toastTimer = window.setTimeout(() => {
+    els.toast.classList.remove("is-visible");
+  }, 2200);
+}
+
