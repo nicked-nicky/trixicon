@@ -556,6 +556,8 @@ kbd {
 
 .format-option:hover:not(:disabled),
 .viewbox-option:hover:not(:disabled) {
+  position: relative;
+  z-index: 2;
   border-color: var(--accent);
   background: rgba(255, 90, 54, 0.08);
   color: var(--text);
