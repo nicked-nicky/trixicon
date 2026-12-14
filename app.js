@@ -6,7 +6,12 @@ const DEFAULT_SIZE = 16;
 const DEFAULT_INK = "#171814";
 const DARK_INK = "#f1eee4";
 const THEME_KEY = "trixicon-theme";
-const PNG_MAX = 1024;
+const PNG_SIZES = [16, 32, 64, 128, 256, 512, 1024, 2048];
+const PNG_MIN = PNG_SIZES[0];
+const PNG_MAX = PNG_SIZES[PNG_SIZES.length - 1];
+const DEFAULT_PNG_SIZE = 512;
+const SVG_VIEWBOX_SIZES = [16, 24, 32];
+const DEFAULT_SVG_VIEWBOX = 16;
 const HISTORY_LIMIT = 10;
 const WHEEL_STEP = 50;
 
@@ -37,8 +42,15 @@ const els = {
   exportButton: document.querySelector("#export"),
   exportLabel: document.querySelector("#exportLabel"),
   exportNote: document.querySelector("#exportNote"),
+  svgOptions: document.querySelector("#svgOptions"),
+  pngOptions: document.querySelector("#pngOptions"),
+  viewboxButtons: [...document.querySelectorAll(".viewbox-option")],
+  centerToggle: document.querySelector("#centerToggle"),
+  pngSize: document.querySelector("#pngSize"),
+  pngSizeDown: document.querySelector("#pngSizeDown"),
+  pngSizeUp: document.querySelector("#pngSizeUp"),
   formatButtons: [...document.querySelectorAll(".format-option")],
-  themeButtons: [...document.querySelectorAll(".theme-option")],
+  themeToggle: document.querySelector("#themeToggle"),
   themeColor: document.querySelector('meta[name="theme-color"]'),
   toast: document.querySelector("#toast"),
 };
@@ -51,6 +63,9 @@ const state = {
   filled: 0,
   ink: DEFAULT_INK,
   format: "svg",
+  svgViewBox: DEFAULT_SVG_VIEWBOX,
+  svgCenter: true,
+  pngSize: DEFAULT_PNG_SIZE,
   thickness: 1,
 };
 
@@ -83,6 +98,8 @@ function init() {
   bindEvents();
   applyTheme(getCurrentTheme());
   buildGrid();
+  syncSvgControls();
+  syncPngControls();
   setFormat("svg");
   updateReadout();
 }
@@ -322,11 +339,9 @@ function bindEvents() {
   els.undo.addEventListener("click", undo);
   els.redo.addEventListener("click", redo);
 
-  for (const button of els.themeButtons) {
-    button.addEventListener("click", () => {
-      applyTheme(button.dataset.theme, true);
-    });
-  }
+  els.themeToggle.addEventListener("click", () => {
+    applyTheme(getCurrentTheme() === "dark" ? "light" : "dark", true);
+  });
 
   els.ink.addEventListener("input", (event) => {
     inkIsDefault = false;
@@ -339,6 +354,44 @@ function bindEvents() {
       setFormat(button.dataset.format);
     });
   }
+
+  for (const button of els.viewboxButtons) {
+    button.addEventListener("click", () => {
+      const next = Number(button.dataset.viewbox);
+      if (!SVG_VIEWBOX_SIZES.includes(next)) return;
+
+      state.svgViewBox = next;
+      syncSvgControls();
+      updateReadout();
+    });
+  }
+
+  els.centerToggle.addEventListener("click", () => {
+    state.svgCenter = !state.svgCenter;
+    syncSvgControls();
+    updateReadout();
+  });
+
+  els.pngSizeDown.addEventListener("click", () => stepPngSize(-1));
+  els.pngSizeUp.addEventListener("click", () => stepPngSize(1));
+
+  els.pngSize.addEventListener("change", () => {
+    const raw = els.pngSize.value.trim();
+    const parsed = Number(raw);
+
+    if (!raw || !Number.isFinite(parsed)) {
+      els.pngSize.value = String(state.pngSize);
+      return;
+    }
+
+    const next = Math.min(PNG_MAX, Math.max(PNG_MIN, Math.round(parsed)));
+
+    if (next !== parsed) {
+      showToast(`PNG side size is ${PNG_MIN}–${PNG_MAX}`);
+    }
+
+    setPngSize(next);
+  });
 
   els.exportButton.addEventListener("click", exportIcon);
 }
@@ -949,9 +1002,9 @@ function applyTheme(theme, persist = false) {
     }
   }
 
-  for (const button of els.themeButtons) {
-    button.setAttribute("aria-pressed", String(button.dataset.theme === theme));
-  }
+  const toggleLabel = dark ? "Switch to light theme" : "Switch to dark theme";
+  els.themeToggle.setAttribute("aria-label", toggleLabel);
+  els.themeToggle.title = toggleLabel;
 
   if (els.themeColor) {
     els.themeColor.content = dark ? "#141411" : "#e7e3d9";
@@ -971,7 +1024,40 @@ function setFormat(format) {
     button.setAttribute("aria-pressed", String(active));
   }
 
+  els.svgOptions.hidden = format !== "svg";
+  els.pngOptions.hidden = format !== "png";
   updateReadout();
+}
+
+function syncSvgControls() {
+  for (const button of els.viewboxButtons) {
+    const active = Number(button.dataset.viewbox) === state.svgViewBox;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+
+  els.centerToggle.classList.toggle("is-active", state.svgCenter);
+  els.centerToggle.setAttribute("aria-pressed", String(state.svgCenter));
+}
+
+function syncPngControls() {
+  els.pngSize.value = String(state.pngSize);
+}
+
+function setPngSize(value) {
+  state.pngSize = value;
+  syncPngControls();
+  updateReadout();
+}
+
+function stepPngSize(direction) {
+  const next =
+    direction > 0
+      ? PNG_SIZES.find((value) => value > state.pngSize)
+      : [...PNG_SIZES].reverse().find((value) => value < state.pngSize);
+
+  if (next === undefined) return;
+  setPngSize(next);
 }
 
 function updateReadout() {
@@ -991,13 +1077,14 @@ function updateReadout() {
   els.rotateCW.disabled = state.filled === 0;
   els.exportButton.disabled = state.filled === 0;
   els.exportLabel.textContent = `Export ${state.format.toUpperCase()}`;
+  els.pngSizeDown.disabled = !PNG_SIZES.some((value) => value < state.pngSize);
+  els.pngSizeUp.disabled = !PNG_SIZES.some((value) => value > state.pngSize);
   updateHistoryButtons();
 
   if (state.format === "svg") {
-    els.exportNote.textContent = "Adjacent cells are merged into one clean vector path.";
+    els.exportNote.textContent = "";
   } else {
-    const dimension = getPngDimension();
-    els.exportNote.textContent = `${dimension} × ${dimension} px PNG with a transparent background.`;
+    els.exportNote.textContent = `${state.pngSize} × ${state.pngSize} px PNG with a transparent background.`;
   }
 }
 
@@ -1106,14 +1193,33 @@ function lineCells(rowA, colA, rowB, colB) {
   return cells;
 }
 
+function svgNumber(value) {
+  return String(Number(value.toFixed(4)));
+}
+
 function createSvgMarkup() {
   const pathData = buildMergedPathData(state.cells, state.size);
   if (!pathData) return "";
 
+  const viewBox = state.svgViewBox;
+  const scale = Math.min(1, viewBox / state.size);
+  const matrixSize = state.size * scale;
+  const offset = state.svgCenter ? (viewBox - matrixSize) / 2 : 0;
+  const transforms = [];
+
+  if (offset !== 0) {
+    transforms.push(`translate(${svgNumber(offset)} ${svgNumber(offset)})`);
+  }
+  if (scale !== 1) {
+    transforms.push(`scale(${svgNumber(scale)})`);
+  }
+
+  const transform = transforms.length > 0 ? ` transform="${transforms.join(" ")}"` : "";
+
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${state.size} ${state.size}" width="512" height="512" shape-rendering="crispEdges" role="img" aria-label="Trixicon ${state.size} by ${state.size} icon">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBox} ${viewBox}" width="${viewBox}" height="${viewBox}" shape-rendering="crispEdges" role="img" aria-label="Trixicon ${state.size} by ${state.size} icon">`,
     `<title>Trixicon ${state.size} × ${state.size} icon</title>`,
-    `<path d="${pathData}" fill="${state.ink}" fill-rule="evenodd"/>`,
+    `<path d="${pathData}" fill="${state.ink}" fill-rule="evenodd"${transform}/>`,
     "</svg>",
   ].join("");
 }
@@ -1238,11 +1344,6 @@ function pathSegment(from, to) {
   return `L${to.x} ${to.y}`;
 }
 
-function getPngDimension() {
-  const cellSize = Math.max(1, Math.floor(PNG_MAX / state.size));
-  return cellSize * state.size;
-}
-
 function exportIcon() {
   if (state.filled === 0) return;
 
@@ -1257,8 +1358,26 @@ function exportIcon() {
     return;
   }
 
-  const cellSize = Math.max(1, Math.floor(PNG_MAX / state.size));
-  const dimension = cellSize * state.size;
+  const dimension = state.pngSize;
+  const gridCanvas = document.createElement("canvas");
+  gridCanvas.width = state.size;
+  gridCanvas.height = state.size;
+
+  const gridContext = gridCanvas.getContext("2d");
+  if (!gridContext) {
+    showToast("PNG export is not available");
+    return;
+  }
+
+  gridContext.fillStyle = state.ink;
+
+  for (let row = 0; row < state.size; row += 1) {
+    for (let col = 0; col < state.size; col += 1) {
+      if (state.cells[row * state.size + col] !== 1) continue;
+      gridContext.fillRect(col, row, 1, 1);
+    }
+  }
+
   const canvas = document.createElement("canvas");
   canvas.width = dimension;
   canvas.height = dimension;
@@ -1270,14 +1389,7 @@ function exportIcon() {
   }
 
   context.imageSmoothingEnabled = false;
-  context.fillStyle = state.ink;
-
-  for (let row = 0; row < state.size; row += 1) {
-    for (let col = 0; col < state.size; col += 1) {
-      if (state.cells[row * state.size + col] !== 1) continue;
-      context.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
-    }
-  }
+  context.drawImage(gridCanvas, 0, 0, dimension, dimension);
 
   canvas.toBlob((blob) => {
     if (!blob) {

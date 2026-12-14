@@ -48,35 +48,23 @@
         <span class="brand-name">Trixicon</span>
       </a>
 
-      <div class="theme-switch" role="group" aria-label="Color theme">
-        <button
-          class="theme-option"
-          type="button"
-          data-theme="light"
-          aria-label="Light theme"
-          aria-pressed="true"
-          title="Light theme"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4.2" />
-            <path
-              d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"
-            />
-          </svg>
-        </button>
-        <button
-          class="theme-option"
-          type="button"
-          data-theme="dark"
-          aria-label="Dark theme"
-          aria-pressed="false"
-          title="Dark theme"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5Z" />
-          </svg>
-        </button>
-      </div>
+      <button
+        class="theme-toggle"
+        id="themeToggle"
+        type="button"
+        aria-label="Switch to dark theme"
+        title="Switch to dark theme"
+      >
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2" />
+          <path
+            d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"
+          />
+        </svg>
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5Z" />
+        </svg>
+      </button>
     </header>
 
     <main class="layout">
@@ -421,15 +409,86 @@
             </button>
           </div>
 
+          <div class="export-options svg-options" id="svgOptions">
+            <div class="format-switch viewbox-switch" role="group" aria-label="SVG viewBox">
+              <button
+                class="viewbox-option is-active"
+                type="button"
+                data-viewbox="16"
+                aria-pressed="true"
+              >
+                16
+              </button>
+              <button
+                class="viewbox-option"
+                type="button"
+                data-viewbox="24"
+                aria-pressed="false"
+              >
+                24
+              </button>
+              <button
+                class="viewbox-option"
+                type="button"
+                data-viewbox="32"
+                aria-pressed="false"
+              >
+                32
+              </button>
+            </div>
+            <button
+              class="center-toggle is-active"
+              id="centerToggle"
+              type="button"
+              aria-pressed="true"
+              title="Center the matrix area in the viewBox"
+            >
+              Center
+            </button>
+          </div>
+
+          <div class="export-options" id="pngOptions" hidden>
+            <label class="label" for="pngSize">PNG side size (px)</label>
+            <div class="size-row">
+              <button
+                class="size-step"
+                id="pngSizeDown"
+                type="button"
+                aria-label="Decrease PNG size"
+                title="Decrease PNG size"
+              >
+                −
+              </button>
+              <input
+                class="size-input"
+                id="pngSize"
+                type="number"
+                min="16"
+                max="2048"
+                step="1"
+                value="512"
+                inputmode="numeric"
+                title="PNG side size from 16 to 2048 pixels"
+              />
+              <button
+                class="size-step"
+                id="pngSizeUp"
+                type="button"
+                aria-label="Increase PNG size"
+                title="Increase PNG size"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
           <button class="export-button" id="export" type="button" disabled>
             <span id="exportLabel">Export SVG</span>
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path d="M10 2v11m0 0 4-4m-4 4L6 9M3 16h14" />
             </svg>
           </button>
-          <p class="note" id="exportNote">
-            Adjacent cells are merged into one clean vector path.
-          </p>
+          <p class="note" id="exportNote"></p>
         </section>
       </aside>
     </main>

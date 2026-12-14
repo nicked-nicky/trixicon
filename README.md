@@ -12,7 +12,7 @@ A tiny, dependency-free matrix icon editor. Draw crisp little icons on a square 
 - Single ink color with a live picker
 - Light and dark themes that follow your system and remember your choice
 - SVG export with adjacent cells merged into one simplified path
-- Transparent PNG export up to 1024 × 1024 px
+- Transparent PNG export at a chosen side size up to 2048 × 2048 px
 - Keyboard navigation and accessible controls
 
 ## Run locally
@@ -31,5 +31,5 @@ Pushing to `main` runs `.github/workflows/deploy.yml` and publishes the site to 
 
 ## Export notes
 
-- **SVG:** traces the filled region into merged, simplified subpaths instead of one rectangle per cell.
-- **PNG:** renders at the largest crisp size under 1024 px with a transparent background.
+- **SVG:** traces the filled region into merged, simplified subpaths. Choose a 16, 24, or 32 unit viewBox and optionally center the matrix inside it. The exported width and height match the viewBox. Matrices larger than the viewBox are scaled down to fit.
+- **PNG:** renders at the chosen side size with a transparent background. The step buttons snap through 16, 32, 64, 128, 256, 512, 1024, and 2048 px.
