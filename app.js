@@ -496,6 +496,181 @@ function sizeBoundsForParity(size) {
   };
 }
 
+function getDownscaleSpans(oldSize, newSize) {
+  const starts = new Int32Array(newSize);
+  const ends = new Int32Array(newSize);
+  const lengths = new Uint16Array(newSize);
+
+  for (let index = 0; index < newSize; index += 1) {
+    const start = Math.ceil((index * oldSize) / newSize);
+    const end = Math.ceil(((index + 1) * oldSize) / newSize);
+    starts[index] = start;
+    ends[index] = end;
+    lengths[index] = end - start;
+  }
+
+  return { starts, ends, lengths };
+}
+
+function resampleScaled(cells, oldSize, newSize) {
+  const nextCells = new Uint8Array(newSize * newSize);
+
+  if (newSize >= oldSize) {
+    for (let row = 0; row < newSize; row += 1) {
+      const sourceRow = Math.min(
+        oldSize - 1,
+        Math.floor(((row + 0.5) * oldSize) / newSize),
+      );
+
+      for (let col = 0; col < newSize; col += 1) {
+        const sourceCol = Math.min(
+          oldSize - 1,
+          Math.floor(((col + 0.5) * oldSize) / newSize),
+        );
+        nextCells[row * newSize + col] = cells[sourceRow * oldSize + sourceCol];
+      }
+    }
+
+    return nextCells;
+  }
+
+  // Shrinking: a target cell is filled when any source cell in its footprint
+  // is filled, so thin lines and diagonals survive the reduction.
+  const spans = getDownscaleSpans(oldSize, newSize);
+
+  for (let row = 0; row < newSize; row += 1) {
+    const startRow = spans.starts[row];
+    const endRow = spans.ends[row];
+
+    for (let col = 0; col < newSize; col += 1) {
+      const startCol = spans.starts[col];
+      const endCol = spans.ends[col];
+      let filled = 0;
+
+      for (let sourceRow = startRow; sourceRow < endRow && filled === 0; sourceRow += 1) {
+        for (let sourceCol = startCol; sourceCol < endCol; sourceCol += 1) {
+          if (cells[sourceRow * oldSize + sourceCol] === 1) {
+            filled = 1;
+            break;
+          }
+        }
+      }
+
+      nextCells[row * newSize + col] = filled;
+    }
+  }
+
+  return nextCells;
+}
+
+function sourceToTargetMap(oldSize, newSize, spans) {
+  const map = new Int32Array(oldSize);
+
+  for (let target = 0; target < newSize; target += 1) {
+    for (let source = spans.starts[target]; source < spans.ends[target]; source += 1) {
+      map[source] = target;
+    }
+  }
+
+  return map;
+}
+
+function scaleWouldDistort(oldCells, oldSize, nextSize) {
+  if (nextSize === oldSize) return false;
+
+  let firstRowSpan = 0;
+  let firstColSpan = 0;
+
+  if (nextSize > oldSize) {
+    // Upscaling: count how many target rows/columns each source row/column
+    // expands into. Different counts mean unevenly duplicated rows/columns
+    // (e.g. a 5x5 arrow at 7x7).
+    const rowCounts = new Uint16Array(oldSize);
+    const colCounts = new Uint16Array(oldSize);
+
+    for (let row = 0; row < nextSize; row += 1) {
+      const sourceRow = Math.min(
+        oldSize - 1,
+        Math.floor(((row + 0.5) * oldSize) / nextSize),
+      );
+      rowCounts[sourceRow] += 1;
+    }
+
+    for (let col = 0; col < nextSize; col += 1) {
+      const sourceCol = Math.min(
+        oldSize - 1,
+        Math.floor(((col + 0.5) * oldSize) / nextSize),
+      );
+      colCounts[sourceCol] += 1;
+    }
+
+    for (let row = 0; row < oldSize; row += 1) {
+      for (let col = 0; col < oldSize; col += 1) {
+        if (oldCells[row * oldSize + col] !== 1) continue;
+
+        const rowCount = rowCounts[row];
+        const colCount = colCounts[col];
+
+        if (firstRowSpan === 0) {
+          firstRowSpan = rowCount;
+          firstColSpan = colCount;
+        } else if (rowCount !== firstRowSpan || colCount !== firstColSpan) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  // Shrinking: compare the source footprint size of each target cell that
+  // contains part of the drawing. Different footprints mean uneven merging.
+  const spans = getDownscaleSpans(oldSize, nextSize);
+  const rowTargets = sourceToTargetMap(oldSize, nextSize, spans);
+  const colTargets = sourceToTargetMap(oldSize, nextSize, spans);
+
+  for (let row = 0; row < oldSize; row += 1) {
+    for (let col = 0; col < oldSize; col += 1) {
+      if (oldCells[row * oldSize + col] !== 1) continue;
+
+      const rowSpan = spans.lengths[rowTargets[row]];
+      const colSpan = spans.lengths[colTargets[col]];
+
+      if (firstRowSpan === 0) {
+        firstRowSpan = rowSpan;
+        firstColSpan = colSpan;
+      } else if (rowSpan !== firstRowSpan || colSpan !== firstColSpan) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function skipDistortedStep(oldCells, oldSize, candidateSize, bounds) {
+  // When the normal two-cell scale step would distort the drawing, keep
+  // taking two-cell steps in the same direction automatically until it maps
+  // cleanly or hits the bound.
+  if (
+    candidateSize === oldSize ||
+    Math.abs(candidateSize - oldSize) !== 2
+  ) {
+    return candidateSize;
+  }
+
+  const direction = candidateSize > oldSize ? 1 : -1;
+  let targetSize = candidateSize;
+
+  while (scaleWouldDistort(oldCells, oldSize, targetSize)) {
+    const nextSize = targetSize + direction * 2;
+    if (nextSize < bounds.min || nextSize > bounds.max) break;
+    targetSize = nextSize;
+  }
+
+  return targetSize;
+}
+
 function commitMatrixSize(scale) {
   const raw = els.matrixSize.value.trim();
   const parsed = Number(raw);
@@ -511,14 +686,21 @@ function commitMatrixSize(scale) {
     showToast(`Side size is ${MIN_SIZE}–${MAX_SIZE}`);
   }
 
-  if (scale && nextSize !== state.size && nextSize % 2 !== state.size % 2) {
-    // Scaling preserves the grid's even/odd parity.
+  if (scale && nextSize !== state.size) {
     const bounds = sizeBoundsForParity(state.size);
-    const direction = nextSize > state.size ? 1 : -1;
-    nextSize = Math.min(bounds.max, Math.max(bounds.min, nextSize + direction));
-    els.matrixSize.value = String(nextSize);
-    showToast(`Scaling keeps the side size ${state.size % 2 === 1 ? "odd" : "even"}`);
-    resizeMatrix(nextSize, scale);
+    const clamp = (value) => Math.min(bounds.max, Math.max(bounds.min, value));
+    let targetSize = nextSize;
+
+    // Scaling preserves the grid's even/odd parity.
+    if (targetSize % 2 !== state.size % 2) {
+      const direction = targetSize > state.size ? 1 : -1;
+      targetSize = clamp(targetSize + direction);
+      showToast(`Scaling keeps the side size ${state.size % 2 === 1 ? "odd" : "even"}`);
+    }
+
+    targetSize = skipDistortedStep(state.cells, state.size, targetSize, bounds);
+    els.matrixSize.value = String(targetSize);
+    resizeMatrix(targetSize, true);
     return;
   }
 
@@ -527,19 +709,24 @@ function commitMatrixSize(scale) {
 }
 
 function stepSize(delta, scale = false) {
-  let nextSize;
+  if (!scale) {
+    const nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, state.size + delta));
+    if (nextSize === state.size) return;
 
-  if (scale) {
-    const bounds = sizeBoundsForParity(state.size);
-    nextSize = Math.min(bounds.max, Math.max(bounds.min, state.size + delta * 2));
-  } else {
-    nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, state.size + delta));
+    els.matrixSize.value = String(nextSize);
+    resizeMatrix(nextSize, false);
+    return;
   }
+
+  const bounds = sizeBoundsForParity(state.size);
+  const clamp = (value) => Math.min(bounds.max, Math.max(bounds.min, value));
+  let nextSize = clamp(state.size + delta * 2);
 
   if (nextSize === state.size) return;
 
+  nextSize = skipDistortedStep(state.cells, state.size, nextSize, bounds);
   els.matrixSize.value = String(nextSize);
-  resizeMatrix(nextSize, scale);
+  resizeMatrix(nextSize, true);
 }
 
 function setThickness(value) {
@@ -752,21 +939,11 @@ function resizeMatrix(nextSize, scale = false) {
 
   if (scale) {
     // Nearest-neighbor resample so the drawing keeps its proportions.
-    for (let row = 0; row < nextSize; row += 1) {
-      const sourceRow = Math.min(
-        oldSize - 1,
-        Math.floor(((row + 0.5) * oldSize) / nextSize),
-      );
+    const resampled = resampleScaled(oldCells, oldSize, nextSize);
+    nextCells.set(resampled);
 
-      for (let col = 0; col < nextSize; col += 1) {
-        const sourceCol = Math.min(
-          oldSize - 1,
-          Math.floor(((col + 0.5) * oldSize) / nextSize),
-        );
-        const value = oldCells[sourceRow * oldSize + sourceCol];
-        nextCells[row * nextSize + col] = value;
-        filled += value;
-      }
+    for (const value of resampled) {
+      filled += value;
     }
   } else {
     const limit = Math.min(oldSize, nextSize);

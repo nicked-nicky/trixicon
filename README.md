@@ -4,7 +4,7 @@ A tiny, dependency-free matrix icon editor. Draw crisp little icons on a square 
 
 ## Features
 
-- Custom square side size from 1 × 1 to 128 × 128; hold Shift while stepping (or Shift+Enter in the size field) to scale the drawing, keeping the side size's even/odd parity
+- Custom square side size from 1 × 1 to 128 × 128; hold Shift while stepping (or Shift+Enter in the size field) to scale the drawing, keeping the side size's even/odd parity and repeating the automatic double step in either direction until the scale no longer distorts the drawing
 - Click to toggle a cell, drag to paint or erase, and Shift-click for straight or diagonal lines
 - Drag-drawn rectangle and circle shapes with adjustable thickness, filled mode, and Shift-locked squares
 - Fill all, clear all, and invert actions
