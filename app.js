@@ -105,28 +105,18 @@ function init() {
 }
 
 function bindEvents() {
-  els.matrixSize.addEventListener("change", () => {
-    const raw = els.matrixSize.value.trim();
-    const parsed = Number(raw);
+  els.matrixSize.addEventListener("change", () => commitMatrixSize(false));
 
-    if (!raw || !Number.isFinite(parsed)) {
-      els.matrixSize.value = String(state.size);
-      return;
-    }
+  els.matrixSize.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !event.shiftKey) return;
 
-    const nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(parsed)));
-
-    if (nextSize !== parsed) {
-      showToast(`Side size is ${MIN_SIZE}–${MAX_SIZE}`);
-    }
-
-    els.matrixSize.value = String(nextSize);
-    resizeMatrix(nextSize);
+    event.preventDefault();
+    commitMatrixSize(true);
   });
 
-  els.sizeDown.addEventListener("click", () => stepSize(-1));
-  els.sizeUp.addEventListener("click", () => stepSize(1));
-  bindWheelStep(els.matrixSize, stepSize);
+  els.sizeDown.addEventListener("click", (event) => stepSize(-1, event.shiftKey));
+  els.sizeUp.addEventListener("click", (event) => stepSize(1, event.shiftKey));
+  bindWheelStep(els.matrixSize, (delta, event) => stepSize(delta, event.shiftKey));
 
   els.thickness.addEventListener("change", () => {
     const raw = els.thickness.value.trim();
@@ -498,12 +488,58 @@ function buildGrid() {
   updateReadout();
 }
 
-function stepSize(delta) {
-  const nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, state.size + delta));
+function sizeBoundsForParity(size) {
+  const odd = size % 2 === 1;
+  return {
+    min: odd ? 1 : 2,
+    max: odd ? MAX_SIZE - (MAX_SIZE % 2 === 0 ? 1 : 0) : MAX_SIZE - (MAX_SIZE % 2 === 1 ? 1 : 0),
+  };
+}
+
+function commitMatrixSize(scale) {
+  const raw = els.matrixSize.value.trim();
+  const parsed = Number(raw);
+
+  if (!raw || !Number.isFinite(parsed)) {
+    els.matrixSize.value = String(state.size);
+    return;
+  }
+
+  let nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(parsed)));
+
+  if (nextSize !== parsed) {
+    showToast(`Side size is ${MIN_SIZE}–${MAX_SIZE}`);
+  }
+
+  if (scale && nextSize !== state.size && nextSize % 2 !== state.size % 2) {
+    // Scaling preserves the grid's even/odd parity.
+    const bounds = sizeBoundsForParity(state.size);
+    const direction = nextSize > state.size ? 1 : -1;
+    nextSize = Math.min(bounds.max, Math.max(bounds.min, nextSize + direction));
+    els.matrixSize.value = String(nextSize);
+    showToast(`Scaling keeps the side size ${state.size % 2 === 1 ? "odd" : "even"}`);
+    resizeMatrix(nextSize, scale);
+    return;
+  }
+
+  els.matrixSize.value = String(nextSize);
+  resizeMatrix(nextSize, scale);
+}
+
+function stepSize(delta, scale = false) {
+  let nextSize;
+
+  if (scale) {
+    const bounds = sizeBoundsForParity(state.size);
+    nextSize = Math.min(bounds.max, Math.max(bounds.min, state.size + delta * 2));
+  } else {
+    nextSize = Math.min(MAX_SIZE, Math.max(MIN_SIZE, state.size + delta));
+  }
+
   if (nextSize === state.size) return;
 
   els.matrixSize.value = String(nextSize);
-  resizeMatrix(nextSize);
+  resizeMatrix(nextSize, scale);
 }
 
 function setThickness(value) {
@@ -539,7 +575,7 @@ function bindWheelStep(input, onStep) {
 
       const direction = accumulated < 0 ? 1 : -1;
       accumulated = 0;
-      onStep(direction);
+      onStep(direction, event);
     },
     { passive: false },
   );
@@ -703,7 +739,7 @@ function endShapeDrag() {
   updateReadout();
 }
 
-function resizeMatrix(nextSize) {
+function resizeMatrix(nextSize, scale = false) {
   if (nextSize === state.size) return;
 
   endShapeDrag();
@@ -712,14 +748,35 @@ function resizeMatrix(nextSize) {
   const oldSize = state.size;
   const oldCells = state.cells;
   const nextCells = new Uint8Array(nextSize * nextSize);
-  const limit = Math.min(oldSize, nextSize);
   let filled = 0;
 
-  for (let row = 0; row < limit; row += 1) {
-    for (let col = 0; col < limit; col += 1) {
-      const value = oldCells[row * oldSize + col];
-      nextCells[row * nextSize + col] = value;
-      filled += value;
+  if (scale) {
+    // Nearest-neighbor resample so the drawing keeps its proportions.
+    for (let row = 0; row < nextSize; row += 1) {
+      const sourceRow = Math.min(
+        oldSize - 1,
+        Math.floor(((row + 0.5) * oldSize) / nextSize),
+      );
+
+      for (let col = 0; col < nextSize; col += 1) {
+        const sourceCol = Math.min(
+          oldSize - 1,
+          Math.floor(((col + 0.5) * oldSize) / nextSize),
+        );
+        const value = oldCells[sourceRow * oldSize + sourceCol];
+        nextCells[row * nextSize + col] = value;
+        filled += value;
+      }
+    }
+  } else {
+    const limit = Math.min(oldSize, nextSize);
+
+    for (let row = 0; row < limit; row += 1) {
+      for (let col = 0; col < limit; col += 1) {
+        const value = oldCells[row * oldSize + col];
+        nextCells[row * nextSize + col] = value;
+        filled += value;
+      }
     }
   }
 
